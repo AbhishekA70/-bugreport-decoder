@@ -1,0 +1,98 @@
+Copy and paste this section into your `README.md` (you can replace the existing **Installation** and **How to Run** sections with it):
+
+```markdown
+## 🚀 Quick Start (Clone & Launch)
+
+### 1. Prerequisites
+Make sure you have **Node.js (v18+)** and **pnpm** installed:
+```bash
+npm install -g pnpm
+
+```
+
+### 2. Clone the Repository
+
+```bash
+git clone [https://github.com/AbhishekA70/-bugreport-decoder.git](https://github.com/AbhishekA70/-bugreport-decoder.git)
+cd ./-bugreport-decoder
+
+```
+
+> **Note:** Keep `./` before `-bugreport-decoder` so PowerShell/Bash does not treat the leading hyphen as a command flag.
+
+### 3. Install Dependencies
+
+```bash
+pnpm install
+
+```
+
+---
+
+## ▶️ Running the App
+
+### Option A: Localhost Only (This PC)
+
+Starts the app locally on your machine:
+
+```bash
+pnpm dev
+
+```
+
+Open **`http://localhost:3000`** in your browser.
+
+---
+
+### Option B: Network Host (Access from Phone / Other Devices on Same Wi-Fi)
+
+Binds the server to your local network so any device on the same Wi-Fi can open it:
+
+```bash
+pnpm next dev -H 0.0.0.0
+
+```
+
+Look at the terminal output for the **Network** address (for example, `http://192.168.1.15:3000`) and open that URL on your phone or another laptop.
+
+> **Windows Firewall Tip:** If your phone cannot load the page, allow **Node.js** through Windows Defender Firewall when prompted (check **Private networks**).
+
+---
+
+### Option C: Production Mode (Faster Performance)
+
+Build the app first:
+
+```bash
+pnpm build
+
+```
+
+* **Run on Localhost:**
+```bash
+pnpm start
+
+```
+
+
+* **Run on Network Host (LAN):**
+```bash
+pnpm next start -H 0.0.0.0
+
+```
+
+
+
+```
+
+---
+
+### Push the Updated `README.md` to GitHub
+After saving `README.md` (`Ctrl + S`) in VS Code, run these commands in your terminal:
+
+```powershell
+git add README.md
+git commit -m "Update README with localhost and network host launch steps"
+git push
+
+```
