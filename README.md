@@ -56,7 +56,7 @@ Before you begin, ensure you have the following installed:
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/bugreport-decoder.git
+git clone https://github.com/AbhishekA70/bugreport-decoder.git
 cd bugreport-decoder
 ```
 
@@ -253,7 +253,7 @@ git commit -m "Initial commit: BugReport Decoder — Mobile Forensic Diagnostic 
 ### 3. Connect local repo to GitHub
 
 ```bash
-git remote add origin https://github.com/YOUR_USERNAME/bugreport-decoder.git
+git remote add origin https://github.com/AbhishekA70/bugreport-decoder.git
 git branch -M main
 git push -u origin main
 ```
