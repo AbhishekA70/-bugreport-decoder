@@ -1,0 +1,2752 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>BugReport Decoder — Mobile Forensic Diagnostic Suite</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html { min-height: 100%; -webkit-text-size-adjust: 100%; }
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding-bottom: env(safe-area-inset-bottom);
+      background-color: #090d16;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button, input, select { touch-action: manipulation; }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(51, 65, 85, 0.65);
+      backdrop-filter: blur(12px);
+    }
+    .dropzone-active {
+      border-color: #38bdf8 !important;
+      background: rgba(14, 165, 233, 0.1) !important;
+      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.15);
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    @media print {
+      body { background: #ffffff !important; color: #0f172a !important; }
+      .no-print { display: none !important; }
+      .glass-card { background: #ffffff !important; border: 1px solid #cbd5e1 !important; color: #0f172a !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm no-print"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-16 h-auto py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:h-16 sm:flex-nowrap sm:gap-4 sm:py-0">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20 shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white truncate">BugReport Decoder</h1>
+          <p class="text-[11px] text-slate-400 truncate">Private mobile diagnostics • iOS &amp; Android</p>
+        </div>
+      </div>
+
+      <div class="ml-auto flex items-center justify-end gap-1.5 sm:ml-0 sm:gap-3 shrink-0 max-w-full">
+        <button id="btn-processing-mode" type="button" aria-pressed="false" title="Processing Mode: Auto (same-origin Node.js API for files up to 4 MiB; local browser engine for larger files)" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition whitespace-nowrap">Auto</button>
+        <span id="nav-audit-badge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          <span id="nav-audit-text">0/0 Verified</span>
+        </span>
+        <button id="btn-new-scan" type="button" class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          New Scan
+        </button>
+        <button id="btn-export-md" type="button" class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition">
+          Export MD
+        </button>
+        <button id="btn-print" type="button" class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">
+          Print / PDF
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <!-- SECTION 1: UPLOAD / DROPZONE -->
+    <section id="upload-section" class="space-y-6">
+      <div class="text-center max-w-3xl mx-auto space-y-2">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/25 text-sky-300 text-xs font-medium">
+          <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+          Auto: Node.js API for small files • Local engine for large files
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+          Forensic Analysis for Real Device Diagnostics
+        </h2>
+        <p class="text-sm text-slate-400">
+          Drop Android bugreports (<code class="text-slate-300">.zip</code>, <code class="text-slate-300">.txt</code>, <code class="text-slate-300">.gz</code>) or Apple iOS diagnostics (<code class="text-slate-300">.ips</code>, <code class="text-slate-300">.ips.ca.synced</code>, <code class="text-slate-300">Powerlog_*.tar.gz</code>, <code class="text-slate-300">.PLSQL</code>, <code class="text-slate-300">.zip</code>, <code class="text-slate-300">.rar</code>).
+        </p>
+      </div>
+
+      <!-- Dropzone Card -->
+      <div id="dropzone" class="glass-card rounded-2xl p-8 sm:p-12 text-center border-2 border-dashed border-slate-700 hover:border-sky-500/70 transition cursor-pointer">
+        <input id="file-input" type="file" multiple class="hidden" />
+        <div class="mx-auto w-16 h-16 rounded-2xl bg-slate-800/90 border border-slate-700 flex items-center justify-center mb-4">
+          <svg class="w-8 h-8 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+          </svg>
+        </div>
+        <h3 class="text-lg font-bold text-white mb-1">Drop diagnostic archive or files here</h3>
+        <p class="text-xs sm:text-sm text-slate-400 mb-5">
+          Supports multi-file batch upload, nested ZIP64, GZIP, POSIX TAR, Apple SQLite Powerlogs, and RAR manifests.
+        </p>
+        <button id="btn-browse" type="button" class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold shadow-lg shadow-sky-600/20 transition">
+          Select Diagnostic File(s)
+        </button>
+      </div>
+
+      <!-- Supported OEM Matrix -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div class="glass-card rounded-xl p-4">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-sky-400">Apple (iOS / iPadOS)</span>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 font-mono">.ips / .PLSQL / .tar.gz</span>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Decodes <code class="text-slate-300">bug_type 210</code> panics, <code class="text-slate-300">309</code> crashes, <code class="text-slate-300">298</code> Jetsam, <code class="text-slate-300">211</code> CoreAnalytics NDJSON, and <code class="text-slate-300">Powerlog_*.tar.gz</code> SQLite battery health &amp; cycle count.
+          </p>
+        </div>
+        <div class="glass-card rounded-xl p-4">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-indigo-400">Samsung Galaxy</span>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-mono">One UI / dumpstate</span>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Extracts One UI version, <code class="text-slate-300">mSavedBatteryAsoc</code> &amp; <code class="text-slate-300">mSavedBatteryUsage</code> cycles, tombstones, NFC HAL errors, and <code class="text-slate-300">recovery/last_crash</code>.
+          </p>
+        </div>
+        <div class="glass-card rounded-xl p-4">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-400">Xiaomi / Redmi / POCO</span>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-mono">HyperOS / MIUI</span>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Unpacks nested wrapper ZIPs, parses <code class="text-slate-300">MF_05/MF_06/MF_02</code> battery health, <code class="text-slate-300">mi_thermald</code>, <code class="text-slate-300">millet_pkg</code>, and <code class="text-slate-300">clean_up_mem</code>.
+          </p>
+        </div>
+        <div class="glass-card rounded-xl p-4">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">OPPO / OnePlus / Realme</span>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-mono">ColorOS / OxygenOS</span>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Reads <code class="text-slate-300">batt_soh</code> / <code class="text-slate-300">ui_soh</code> battery health, <code class="text-slate-300">Theia</code> hang monitor events, and <code class="text-slate-300">OplusHans</code> freezer telemetry.
+          </p>
+        </div>
+        <div class="glass-card rounded-xl p-4">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">Vivo / iQOO</span>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-mono">Funtouch / OriginOS</span>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Identifies <code class="text-slate-300">ro.vivo.market.name</code>, OriginOS/Funtouch build props, <code class="text-slate-300">vivo_thermal</code> throttling, and system tombstones.
+          </p>
+        </div>
+        <div class="glass-card rounded-xl p-4">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-purple-400">Motorola / Pixel / AOSP</span>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 font-mono">Android 10–16+</span>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Full streaming audit of <code class="text-slate-300">dumpstate</code>, Android 14+ battery health, <code class="text-slate-300">DISKSTATS</code>, UFS wear, <code class="text-slate-300">pstore/console-ramoops</code>, LMK, ANR &amp; Modem SSR.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: LIVE PROGRESS & TELEMETRY TERMINAL -->
+    <section id="progress-section" class="hidden space-y-4">
+      <div class="glass-card rounded-2xl p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 id="progress-title" class="text-base font-bold text-white">Analyzing Diagnostic Bundle...</h3>
+            <p id="progress-subtitle" class="text-xs text-slate-400">Initializing Web Worker...</p>
+          </div>
+          <span id="progress-pct" class="text-sm font-mono font-bold text-sky-400">0%</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+          <div id="progress-bar" class="h-full bg-gradient-to-r from-sky-500 to-indigo-500 transition-all duration-200" style="width: 0%"></div>
+        </div>
+        <div id="terminal-log" class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 h-52 overflow-y-auto font-mono text-[11px] leading-relaxed space-y-1 text-slate-300"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: REPORT DASHBOARD -->
+    <section id="report-section" class="hidden space-y-6">
+      <!-- Top Summary Banner -->
+      <div class="glass-card rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="rep-oem-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">OEM</span>
+            <span id="rep-archive-type" class="px-2.5 py-0.5 rounded-full text-xs font-mono bg-slate-800 text-slate-300 border border-slate-700">Archive</span>
+            <span id="rep-health-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">HEALTHY</span>
+          </div>
+          <h2 id="rep-device-title" class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">Device Model</h2>
+          <p id="rep-device-sub" class="text-xs sm:text-sm text-slate-400 font-mono">OS / Build / Metadata</p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 shrink-0">
+          <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-4 py-2.5 text-center">
+            <div id="stat-critical" class="text-xl font-extrabold text-rose-400">0</div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Critical</div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-4 py-2.5 text-center">
+            <div id="stat-warnings" class="text-xl font-extrabold text-amber-400">0</div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Warnings</div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-4 py-2.5 text-center">
+            <div id="stat-files" class="text-xl font-extrabold text-emerald-400">0</div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Files Audited</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Vitals Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Battery Card -->
+        <div class="glass-card rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Battery Health</span>
+            <span id="vital-batt-src" class="text-[10px] font-mono text-sky-400 truncate max-w-[140px]">--</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="vital-batt-pct" class="text-3xl font-extrabold text-white">--</span>
+            <span id="vital-batt-cycles" class="text-xs font-mono text-slate-400">-- cycles</span>
+          </div>
+          <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div id="vital-batt-bar" class="h-full bg-emerald-500 transition-all" style="width: 0%"></div>
+          </div>
+          <div id="vital-batt-detail" class="text-xs text-slate-400 space-y-0.5 font-mono">
+            No battery telemetry found
+          </div>
+        </div>
+
+        <!-- Storage & Memory Card -->
+        <div class="glass-card rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Storage &amp; RAM</span>
+            <span id="vital-storage-tag" class="text-[10px] font-mono text-indigo-400">Hardware</span>
+          </div>
+          <div id="vital-storage-main" class="text-2xl font-extrabold text-white">--</div>
+          <div id="vital-storage-detail" class="text-xs text-slate-400 space-y-1 font-mono">
+            Waiting for telemetry
+          </div>
+        </div>
+
+        <!-- Stability & Crashes Card -->
+        <div class="glass-card rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Kernel &amp; Stability</span>
+            <span id="vital-stab-tag" class="text-[10px] font-mono text-rose-400">Events</span>
+          </div>
+          <div id="vital-stab-main" class="text-2xl font-extrabold text-white">0 Panics</div>
+          <div id="vital-stab-detail" class="text-xs text-slate-400 space-y-1 font-mono">
+            No fatal events detected
+          </div>
+        </div>
+
+        <!-- Radio & Hardware Card -->
+        <div class="glass-card rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Radio &amp; Identity</span>
+            <span id="vital-radio-tag" class="text-[10px] font-mono text-cyan-400">Specs</span>
+          </div>
+          <div id="vital-radio-main" class="text-lg font-bold text-white truncate">--</div>
+          <div id="vital-radio-detail" class="text-xs text-slate-400 space-y-1 font-mono">
+            --
+          </div>
+        </div>
+      </div>
+
+      <!-- Forensic Findings -->
+      <div class="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-bold text-white">Prioritized Forensic Findings</h3>
+            <p class="text-xs text-slate-400">Verified root-cause diagnostics extracted directly from uploaded files.</p>
+          </div>
+          <span id="findings-count" class="text-xs font-mono px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">0 findings</span>
+        </div>
+        <div id="findings-list" class="space-y-3"></div>
+      </div>
+
+      <!-- SECTION 4: TABS (FILE VERIFICATION AUDIT LEDGER & RAW ARTIFACT EXPLORER) -->
+      <div class="glass-card rounded-2xl overflow-hidden">
+        <div class="flex border-b border-slate-800 bg-slate-900/60 px-4 pt-3 gap-2 no-print">
+          <button id="tab-btn-audit" type="button" class="px-4 py-2 text-xs font-bold rounded-t-lg bg-slate-800 text-sky-300 border-t border-x border-slate-700">
+            100% File Verification Audit Ledger
+          </button>
+          <button id="tab-btn-raw" type="button" class="px-4 py-2 text-xs font-bold rounded-t-lg text-slate-400 hover:text-slate-200 transition">
+            Raw Artifact Explorer
+          </button>
+        </div>
+
+        <!-- Audit Ledger Panel -->
+        <div id="tab-panel-audit" class="p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="text-xs text-slate-400">
+              Every discovered file is accounted for below. <span id="audit-summary-line" class="text-emerald-400 font-semibold"></span>
+            </div>
+            <input id="audit-search" type="text" placeholder="Filter audited files..." class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-sky-500 w-full sm:w-64" />
+          </div>
+          <div class="overflow-x-auto max-h-96 overflow-y-auto border border-slate-800 rounded-xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-900/95 sticky top-0 text-slate-400 uppercase text-[10px] tracking-wider">
+                <tr>
+                  <th class="py-2.5 px-3">File Path</th>
+                  <th class="py-2.5 px-3">Size</th>
+                  <th class="py-2.5 px-3">Parser</th>
+                  <th class="py-2.5 px-3">Verification Status</th>
+                </tr>
+              </thead>
+              <tbody id="audit-table-body" class="divide-y divide-slate-800/80 font-mono text-[11px]"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Raw Explorer Panel -->
+        <div id="tab-panel-raw" class="hidden p-5 space-y-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <select id="raw-partition-select" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-sky-500 max-w-full sm:max-w-md"></select>
+            <input id="raw-search" type="text" placeholder="Search lines in selected artifact..." class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-sky-500 flex-1 min-w-[200px]" />
+          </div>
+          <pre id="raw-log-output" class="bg-slate-950 border border-slate-800 rounded-xl p-4 h-96 overflow-auto font-mono text-[11px] leading-relaxed text-slate-300 whitespace-pre-wrap"></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================================
+       EMBEDDED WEB WORKER ENGINE (Runs off main thread, zero escaping issues)
+       ========================================================================= -->
+  <script id="worker-code" type="javascript/worker">
+    'use strict';
+
+    let jsZipLoaded = false;
+    function ensureJsZip() {
+      if (!jsZipLoaded) {
+        importScripts('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+        jsZipLoaded = true;
+      }
+    }
+
+    let sqlJsPromise = null;
+    function getSqlJs() {
+      if (!sqlJsPromise) {
+        sqlJsPromise = (async () => {
+          importScripts('https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js');
+          return await initSqlJs({
+            locateFile: (file) => 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/' + file
+          });
+        })();
+      }
+      return sqlJsPromise;
+    }
+
+    const APPLE_MODELS = {
+      'iPhone12,1': 'iPhone 11', 'iPhone12,3': 'iPhone 11 Pro', 'iPhone12,5': 'iPhone 11 Pro Max',
+      'iPhone12,8': 'iPhone SE (2nd gen)',
+      'iPhone13,1': 'iPhone 12 mini', 'iPhone13,2': 'iPhone 12', 'iPhone13,3': 'iPhone 12 Pro', 'iPhone13,4': 'iPhone 12 Pro Max',
+      'iPhone14,2': 'iPhone 13 Pro', 'iPhone14,3': 'iPhone 13 Pro Max', 'iPhone14,4': 'iPhone 13 mini', 'iPhone14,5': 'iPhone 13',
+      'iPhone14,6': 'iPhone SE (3rd gen)', 'iPhone14,7': 'iPhone 14', 'iPhone14,8': 'iPhone 14 Plus',
+      'iPhone15,2': 'iPhone 14 Pro', 'iPhone15,3': 'iPhone 14 Pro Max',
+      'iPhone15,4': 'iPhone 15', 'iPhone15,5': 'iPhone 15 Plus',
+      'iPhone16,1': 'iPhone 15 Pro', 'iPhone16,2': 'iPhone 15 Pro Max',
+      'iPhone17,1': 'iPhone 16 Pro', 'iPhone17,2': 'iPhone 16 Pro Max', 'iPhone17,3': 'iPhone 16', 'iPhone17,4': 'iPhone 16 Plus', 'iPhone17,5': 'iPhone 16e',
+      'iPhone18,1': 'iPhone 17 Pro', 'iPhone18,2': 'iPhone 17 Pro Max', 'iPhone18,3': 'iPhone 17', 'iPhone18,4': 'iPhone 17 Air'
+    };
+
+    function createCollector() {
+      return {
+        archiveType: 'Diagnostic File',
+        totalEntries: 0,
+        totalLines: 0,
+        bytesProcessed: 0,
+        partitionsScanned: [],
+        ledger: [],
+        previews: {},
+        props: {
+          brand: null, manufacturer: null, model: null, marketName: null, device: null,
+          androidVer: null, sdkVer: null, buildId: null, fingerprint: null, securityPatch: null,
+          oneUiVer: null, miuiVer: null, hyperOsVer: null, colorOsVer: null, vivoOsVer: null,
+          iosProduct: null, iosOsVersion: null, iosBuild: null, iosSku: null,
+          iosBaseband: null, iosBasebandFw: null, iosWifiChip: null, iosCarrier: null,
+          iosCapacityGb: null, iosDramGb: null
+        },
+        vitals: {
+          battery: {
+            level: null, voltageMv: null, tempTenthsC: null,
+            iosMaxCapPct: null, iosCycles: null, iosNomCap: null, iosDesCap: null,
+            samsungAsoc: null, samsungCycles: null,
+            xiaomiMf05: null, xiaomiMf06: null, xiaomiMf02: null,
+            oplusSoh: null, androidSoh: null, androidCycles: null, androidFullCap: null
+          },
+          storage: {
+            dataUsedKb: null, dataTotalKb: null, ufsWearA: null, ufsWearB: null
+          }
+        },
+        iosBundle: {
+          detected: false,
+          panics: [],
+          crashes: [],
+          jetsam: [],
+          resources: [],
+          analyticsCount: 0,
+          analyticsErrors: [],
+          wifiLqmCount: 0,
+          benignCount: 0,
+          powerlogCount: 0,
+          rarEntries: 0
+        },
+        androidEvents: {
+          kernelPanics: [],
+          storageIoErrors: [],
+          pmicFaults: [],
+          tombstones: [],
+          nfcHalErrors: [],
+          recoveryCrashes: [],
+          lmkKills: 0,
+          thermalThrottles: 0,
+          milletFreezes: 0,
+          theiaHangs: 0,
+          modemSsr: 0,
+          appCrashes: {},
+          anrList: []
+        }
+      };
+    }
+
+    function recordLedger(collector, path, size, parser, status, category) {
+      collector.ledger.push({ path, size: size || 0, parser, status, category });
+    }
+
+    function isSqliteBytes(u8) {
+      return u8 && u8.length >= 16 &&
+        u8[0] === 0x53 && u8[1] === 0x51 && u8[2] === 0x4C && u8[3] === 0x69 &&
+        u8[4] === 0x74 && u8[5] === 0x65 && u8[6] === 0x20 && u8[7] === 0x66;
+    }
+
+    function isNonLogBinaryEntry(path) {
+      const p = path.toLowerCase();
+      if (/\.(png|jpg|jpeg|webp|gif|bmp|ico|apk|so|dex|odex|vdex|art|ttf|otf|woff2?|mp3|mp4|wav|ogg|pcapng|pb|proto|db-wal|db-shm|bin|img|elf)$/i.test(p)) return true;
+      if (p.startsWith('proto/') || p.endsWith('visible_windows.zip') || p.includes('wm_trace') || p.includes('ime_trace') || p.endsWith('manifest-bytes')) return true;
+      if (/^fs\/proc\/\d+\/mountinfo$/.test(p) || /^fs\/[^/]+\/etc\/vintf\/.*\.xml$/.test(p)) return true;
+      return false;
+    }
+
+    function classifyAppleFile(name) {
+      const base = name.split('/').pop().toLowerCase();
+      if (/^(panic-full|panic-base|resetcounter)/.test(base)) return 'panic';
+      if (/^jetsamevent/.test(base)) return 'jetsam';
+      if (/^analytics-.*\.ips/.test(base)) return 'analytics';
+      if (/^wifilqmmetrics/.test(base)) return 'wifi';
+      if (/powerlog.*\.tar\.gz$/i.test(base)) return 'powerlog';
+      if (/^(sirisearchfeedback|sfa-|xp_amp_|proactive_event_tracker|differentialprivacy|awdd|com\.apple\.trial)/.test(base)) return 'benign';
+      if (/\.(ips|ips\.synced|ips\.ca\.synced|panic)$/i.test(base)) return 'ips';
+      return null;
+    }
+
+    function isAppleIpsContent(headStr) {
+      if (!headStr) return false;
+      return /"bug_type"\s*:\s*"?\d+"?/.test(headStr) || /"_marker"\s*:\s*"<metadata>"/.test(headStr) || /"panicString"\s*:/.test(headStr);
+    }
+
+    // -------------------------------------------------------------------------
+    // APPLE POWERLOG SQLITE (.PLSQL / .PLSQL.gz) DECODER
+    // -------------------------------------------------------------------------
+    async function parseApplePowerlogSqlite(uint8Array, fileName, collector) {
+      const vb = collector.vitals.battery;
+      const p = collector.props;
+      collector.iosBundle.detected = true;
+      collector.iosBundle.powerlogCount++;
+
+      try {
+        postMessage({ type: 'log', text: `[sqlite] Loading sql.js WASM to inspect "${fileName}" (${(uint8Array.byteLength / 1048576).toFixed(2)} MB)...`, color: 'text-sky-300' });
+        const SQL = await getSqlJs();
+        const db = new SQL.Database(uint8Array);
+        const preview = [`=== Apple Powerlog SQLite: ${fileName} ===`];
+
+        const tblRes = db.exec("SELECT name FROM sqlite_master WHERE type='table'");
+        const tables = tblRes.length ? tblRes[0].values.map(r => String(r[0])) : [];
+        preview.push(`Discovered ${tables.length} SQLite tables.`);
+
+        // 1. Device Identity from PLConfigAgent_EventNone_Config
+        const cfgTbl = tables.find(t => /ConfigAgent.*Config/i.test(t));
+        if (cfgTbl) {
+          try {
+            const cfgRes = db.exec(`SELECT * FROM "${cfgTbl}" ORDER BY ROWID DESC LIMIT 1`);
+            if (cfgRes.length && cfgRes[0].values.length) {
+              const cols = cfgRes[0].columns;
+              const vals = cfgRes[0].values[0];
+              const row = {};
+              cols.forEach((c, idx) => { row[c] = vals[idx]; });
+              preview.push(`[${cfgTbl}] ` + JSON.stringify(row).slice(0, 320));
+              if ((row.Device || row.HardwareModel) && !p.iosProduct) p.iosProduct = String(row.Device || row.HardwareModel);
+              if (row.Build && !p.iosBuild) p.iosBuild = String(row.Build);
+              if (row.OSVersion && !p.iosOsVersion) p.iosOsVersion = String(row.OSVersion);
+              if (row.DeviceName && !p.model) p.model = String(row.DeviceName);
+            }
+          } catch (_) {}
+        }
+
+        // 2. Battery Health, Cycle Count, Nominal/Design mAh, Voltage & Temp
+        const battTables = tables.filter(t => /BatteryAgent.*Battery/i.test(t) || /BatteryUI/i.test(t));
+        battTables.sort((a, b) => {
+          const score = (n) => /EventBackward_Battery$/i.test(n) ? 0 : (/EventBackward_Battery/i.test(n) ? 1 : (/Battery$/i.test(n) ? 2 : 3));
+          return score(a) - score(b);
+        });
+
+        let batteryExtracted = false;
+        for (const bt of battTables) {
+          try {
+            const res = db.exec(`SELECT * FROM "${bt}" ORDER BY ROWID DESC LIMIT 10`);
+            if (!res.length || !res[0].values.length) continue;
+            const cols = res[0].columns;
+            for (const vals of res[0].values) {
+              const row = {};
+              cols.forEach((c, idx) => { row[c] = vals[idx]; });
+              const pick = (...keys) => {
+                for (const k of keys) {
+                  if (row[k] !== undefined && row[k] !== null && row[k] !== '') {
+                    const num = Number(row[k]);
+                    if (!isNaN(num)) return num;
+                  }
+                }
+                return null;
+              };
+
+              const cyc = pick('CycleCount', 'cycleCount', 'BatteryCycleCount');
+              const nom = pick('NominalChargeCapacity', 'AppleRawMaxCapacity', 'MaxCapacity');
+              const des = pick('DesignCapacity', 'designCapacity');
+              const maxPct = pick('MaximumCapacityPercent', 'MaxCapacityPercent');
+              const lvl = pick('Level', 'RawLevel', 'BatteryLevel');
+              const volt = pick('Voltage', 'voltage');
+              const temp = pick('Temperature', 'temperature');
+
+              if (cyc !== null && vb.iosCycles === null) vb.iosCycles = Math.round(cyc);
+              if (nom !== null && nom > 500 && vb.iosNomCap === null) vb.iosNomCap = Math.round(nom);
+              if (des !== null && des > 500 && vb.iosDesCap === null) vb.iosDesCap = Math.round(des);
+              if (maxPct !== null && maxPct > 0 && maxPct <= 100 && vb.iosMaxCapPct === null) vb.iosMaxCapPct = Math.round(maxPct);
+              if (lvl !== null && vb.level === null) vb.level = Math.round(lvl);
+              if (volt !== null && vb.voltageMv === null) vb.voltageMv = volt > 100 ? Math.round(volt) : Math.round(volt * 1000);
+              if (temp !== null && vb.tempTenthsC === null) {
+                vb.tempTenthsC = temp > 200 ? Math.round(temp / 10) : Math.round(temp * 10);
+              }
+
+              if (cyc !== null || nom !== null || des !== null || maxPct !== null) {
+                batteryExtracted = true;
+                preview.push(`[${bt}] CycleCount=${cyc ?? '--'}, Nominal=${nom ?? '--'}mAh, Design=${des ?? '--'}mAh, MaxPct=${maxPct ?? '--'}%, Level=${lvl ?? '--'}%, Voltage=${volt ?? '--'}mV, Temp=${temp ?? '--'}`);
+                break;
+              }
+            }
+          } catch (_) {}
+          if (batteryExtracted && vb.iosCycles !== null && vb.iosNomCap !== null && vb.iosDesCap !== null) break;
+        }
+
+        if (vb.iosMaxCapPct === null && vb.iosNomCap && vb.iosDesCap) {
+          vb.iosMaxCapPct = Math.min(100, Math.round((vb.iosNomCap / vb.iosDesCap) * 100));
+        }
+
+        db.close();
+        collector.totalLines += preview.length;
+        collector.previews[fileName] = preview;
+        postMessage({
+          type: 'log',
+          text: `[sqlite] Powerlog "${fileName}": Health=${vb.iosMaxCapPct ?? 'N/A'}%, Cycles=${vb.iosCycles ?? 'N/A'}, Cap=${vb.iosNomCap ?? '?'}/${vb.iosDesCap ?? '?'} mAh.`,
+          color: 'text-emerald-400'
+        });
+        return batteryExtracted ? 'VERIFIED — Powerlog Battery Extracted' : `VERIFIED — SQLite Audited (${tables.length} tables)`;
+      } catch (err) {
+        postMessage({ type: 'log', text: `[sqlite] Warning on "${fileName}": ${err.message}`, color: 'text-amber-300' });
+        return 'ERROR — SQLite Read Failed: ' + err.message;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // APPLE .IPS (v1/v2) & COREANALYTICS NDJSON (bug_type 211) PARSER
+    // -------------------------------------------------------------------------
+    function parseIosIpsText(text, fileName, collector) {
+      collector.iosBundle.detected = true;
+      const p = collector.props;
+      const vb = collector.vitals.battery;
+      const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+      collector.totalLines += lines.length;
+      collector.previews[fileName] = lines.slice(0, 120);
+
+      let header = null;
+      try {
+        header = JSON.parse(lines[0]);
+      } catch (_) {}
+
+      const bugType = header && header.bug_type ? String(header.bug_type) : '';
+      if (header) {
+        if (header.os_version && !p.iosOsVersion) p.iosOsVersion = String(header.os_version);
+        if (header.build_version && !p.iosBuild) p.iosBuild = String(header.build_version);
+        if (header.product && !p.iosProduct) p.iosProduct = String(header.product);
+      }
+
+      // Parse CoreAnalytics NDJSON (bug_type 211)
+      if (bugType === '211' || text.includes('"_marker":"<metadata>"')) {
+        collector.iosBundle.analyticsCount++;
+        for (let i = 1; i < lines.length; i++) {
+          let obj = null;
+          try { obj = JSON.parse(lines[i]); } catch (_) { continue; }
+          if (!obj || typeof obj !== 'object') continue;
+
+          if (obj._marker === '<metadata>') {
+            if (obj.deviceCapacity && !p.iosCapacityGb) p.iosCapacityGb = Number(obj.deviceCapacity);
+            if (obj.dramSize && !p.iosDramGb) p.iosDramGb = Number(obj.dramSize);
+            if (obj.basebandChipset && !p.iosBaseband) p.iosBaseband = String(obj.basebandChipset);
+            if (obj.basebandFirmwareVersion && !p.iosBasebandFw) p.iosBasebandFw = String(obj.basebandFirmwareVersion);
+            if (obj.WiFiChipset && !p.iosWifiChip) p.iosWifiChip = String(obj.WiFiChipset);
+            if ((obj.servingCarrierName || obj.homeCarrierName) && !p.iosCarrier) p.iosCarrier = String(obj.servingCarrierName || obj.homeCarrierName);
+            if (obj.productSku && !p.iosSku) p.iosSku = String(obj.productSku);
+            continue;
+          }
+
+          const msg = obj.message || obj;
+          if (msg && typeof msg === 'object') {
+            if (msg.MaximumCapacityPercent != null && vb.iosMaxCapPct === null) vb.iosMaxCapPct = Number(msg.MaximumCapacityPercent);
+            if (msg.CycleCount != null && vb.iosCycles === null) vb.iosCycles = Number(msg.CycleCount);
+            if (msg.NominalChargeCapacity != null && vb.iosNomCap === null) vb.iosNomCap = Number(msg.NominalChargeCapacity);
+            if (msg.DesignCapacity != null && vb.iosDesCap === null) vb.iosDesCap = Number(msg.DesignCapacity);
+
+            if (msg.errorDomain || (msg.errorCodes && msg.errorCodes !== 0) || msg.summarizationError || msg.urgencyError) {
+              if (collector.iosBundle.analyticsErrors.length < 25) {
+                collector.iosBundle.analyticsErrors.push(`${obj.name || 'CoreAnalytics'}: ${msg.errorDomain || msg.errorCodes || msg.summarizationError}`);
+              }
+            }
+          }
+        }
+        return;
+      }
+
+      // Attempt to parse JSON body (IPS v2)
+      let body = null;
+      if (lines.length > 1) {
+        const rest = lines.slice(1).join('\n').trim();
+        if (rest.startsWith('{')) {
+          try { body = JSON.parse(rest); } catch (_) {}
+        }
+      }
+
+      if (body) {
+        if (body.modelCode && !p.iosProduct) p.iosProduct = String(body.modelCode);
+        if (body.osVersion && body.osVersion.train && !p.iosOsVersion) {
+          p.iosOsVersion = `${body.osVersion.train} (${body.osVersion.build || ''})`.trim();
+        }
+      }
+
+      // bug_type 210: Kernel Panic
+      if (bugType === '210' || /panic-full|panic-base/i.test(fileName) || (body && body.panicString)) {
+        const panicStr = (body && body.panicString) ? String(body.panicString) : text.slice(0, 600);
+        let subsystem = 'Kernel / Hardware';
+        if (/SMC|I2C|thermal|sensor|AOP/i.test(panicStr)) subsystem = 'SMC / Thermal Sensor (I2C)';
+        else if (/ANS|NAND|NVMe|apfs/i.test(panicStr)) subsystem = 'NAND Storage / ANS Controller';
+        else if (/IOMFB|DCP|display/i.test(panicStr)) subsystem = 'Display Controller (IOMFB/DCP)';
+        else if (/AGX|GPU/i.test(panicStr)) subsystem = 'Apple GPU (AGX)';
+        else if (/baseband|ICE|mav/i.test(panicStr)) subsystem = 'Cellular Baseband';
+        else if (/userspace watchdog/i.test(panicStr)) subsystem = 'Userspace Watchdog Timeout';
+        collector.iosBundle.panics.push({
+          file: fileName,
+          timestamp: header && header.timestamp ? header.timestamp : 'Unknown',
+          subsystem,
+          snippet: panicStr.split('\n').slice(0, 3).join(' | ').slice(0, 260)
+        });
+        return;
+      }
+
+      // bug_type 298: Jetsam Memory Pressure Kill
+      if (bugType === '298' || /jetsamevent/i.test(fileName)) {
+        const largest = (body && body.largestProcess) ? body.largestProcess :
+          ((text.match(/"largestProcess"\s*:\s*"([^"]+)"/) || [])[1] || 'Unknown Process');
+        const pagesFree = (body && body.memoryStatus && body.memoryStatus.memoryPages) ? body.memoryStatus.memoryPages.free : null;
+        collector.iosBundle.jetsam.push({
+          file: fileName,
+          timestamp: header && header.timestamp ? header.timestamp : 'Unknown',
+          largestProcess: largest,
+          pagesFree
+        });
+        return;
+      }
+
+      // bug_type 309 / 308 / 109: App or Daemon Crash
+      if (bugType === '309' || bugType === '308' || bugType === '109') {
+        const proc = (body && body.procName) || (header && header.app_name) || fileName;
+        const excType = (body && body.exception && body.exception.type) || 'Crash';
+        const excSig = (body && body.exception && body.exception.signal) || '';
+        const termReason = (body && body.termination && body.termination.indicator) || '';
+        collector.iosBundle.crashes.push({
+          file: fileName,
+          proc,
+          exception: `${excType}${excSig ? ' (' + excSig + ')' : ''}`,
+          termination: termReason
+        });
+        return;
+      }
+
+      // bug_type 202 / 142 / 288 / 115: Resource / Hang / Reset
+      if (['202', '142', '288', '115'].includes(bugType)) {
+        collector.iosBundle.resources.push({
+          file: fileName,
+          bugType,
+          proc: (header && header.app_name) || fileName
+        });
+        return;
+      }
+
+      if (/wifilqmmetrics/i.test(fileName)) {
+        collector.iosBundle.wifiLqmCount++;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // ANDROID & MULTI-OEM STREAMING LINE PARSER (Zero Truncation)
+    // -------------------------------------------------------------------------
+    function analyzeAndroidLine(line, context, collector) {
+      const p = collector.props;
+      const vb = collector.vitals.battery;
+      const vs = collector.vitals.storage;
+      const ev = collector.androidEvents;
+
+      // System Properties
+      if (line.startsWith('[ro.') || line.includes('ro.product.') || line.includes('ro.build.') || line.includes('ro.miui.') || line.includes('ro.vivo.') || line.includes('ro.oplus.')) {
+        const m = line.match(/\[([^\]]+)\]:\s*\[([^\]]*)\]/) || line.match(/^([a-zA-Z0-9._-]+)=(.*)$/);
+        if (m) {
+          const k = m[1].trim(), v = m[2].trim();
+          if (k === 'ro.product.brand' && !p.brand) p.brand = v;
+          else if (k === 'ro.product.manufacturer' && !p.manufacturer) p.manufacturer = v;
+          else if (k === 'ro.product.model' && !p.model) p.model = v;
+          else if ((k === 'ro.product.marketname' || k === 'ro.vivo.market.name' || k === 'ro.vendor.oplus.market.name') && !p.marketName) p.marketName = v;
+          else if (k === 'ro.product.device' && !p.device) p.device = v;
+          else if (k === 'ro.build.version.release' && !p.androidVer) p.androidVer = v;
+          else if (k === 'ro.build.version.sdk' && !p.sdkVer) p.sdkVer = v;
+          else if (k === 'ro.build.display.id' && !p.buildId) p.buildId = v;
+          else if (k === 'ro.build.fingerprint' && !p.fingerprint) p.fingerprint = v;
+          else if (k === 'ro.build.version.security_patch' && !p.securityPatch) p.securityPatch = v;
+          else if (k === 'ro.build.version.oneui' && !p.oneUiVer) p.oneUiVer = v;
+          else if (k === 'ro.miui.ui.version.name' && !p.miuiVer) p.miuiVer = v;
+          else if (k === 'ro.mi.os.version.name' && !p.hyperOsVer) p.hyperOsVer = v;
+          else if (k === 'ro.build.version.oplusrom' && !p.colorOsVer) p.colorOsVer = v;
+          else if (k === 'ro.vivo.os.build.display.id' && !p.vivoOsVer) p.vivoOsVer = v;
+        }
+      }
+
+      // Top-of-file dumpstate headers
+      if (line.startsWith('Build fingerprint:') && !p.fingerprint) {
+        p.fingerprint = line.split('Build fingerprint:')[1].trim().replace(/^'|'$/g, '');
+      }
+
+      // Battery Health (Samsung, Xiaomi, OPPO/OnePlus, Android 14+)
+      if (line.includes('mSavedBatteryAsoc')) {
+        const m = line.match(/mSavedBatteryAsoc:\s*(\d+)/);
+        if (m) vb.samsungAsoc = Number(m[1]);
+      }
+      if (line.includes('mSavedBatteryUsage')) {
+        const m = line.match(/mSavedBatteryUsage:\s*(\d+)/);
+        if (m) vb.samsungCycles = Math.round(Number(m[1]) / 100);
+      }
+      if (line.includes('MF_05') || line.includes('MF_06') || line.includes('MF_02')) {
+        const m5 = line.match(/MF_05[:=\s]+(\d+)/); if (m5) vb.xiaomiMf05 = Number(m5[1]);
+        const m6 = line.match(/MF_06[:=\s]+(\d+)/); if (m6) vb.xiaomiMf06 = Number(m6[1]);
+        const m2 = line.match(/MF_02[:=\s]+(\d+)/); if (m2) vb.xiaomiMf02 = Number(m2[1]);
+      }
+      if (line.includes('batt_soh') || line.includes('ui_soh')) {
+        const m = line.match(/(?:batt_soh|ui_soh)[:=\s]+(\d+)/);
+        if (m && Number(m[1]) > 0 && Number(m[1]) <= 100) vb.oplusSoh = Number(m[1]);
+      }
+      if (/State of health:/i.test(line)) {
+        const m = line.match(/State of health:\s*(\d+)/i);
+        if (m) vb.androidSoh = Number(m[1]);
+      }
+      if (/Cycle count:/i.test(line)) {
+        const m = line.match(/Cycle count:\s*(\d+)/i);
+        if (m) vb.androidCycles = Number(m[1]);
+      }
+      if (/^\s*level:\s*(\d+)/i.test(line) && vb.level === null) {
+        const m = line.match(/level:\s*(\d+)/i);
+        if (m && Number(m[1]) <= 100) vb.level = Number(m[1]);
+      }
+      if (/^\s*voltage:\s*(\d+)/i.test(line) && vb.voltageMv === null) {
+        const m = line.match(/voltage:\s*(\d+)/i);
+        if (m) vb.voltageMv = Number(m[1]);
+      }
+      if (/^\s*temperature:\s*(\d+)/i.test(line) && vb.tempTenthsC === null) {
+        const m = line.match(/temperature:\s*(\d+)/i);
+        if (m) vb.tempTenthsC = Number(m[1]);
+      }
+
+      // Storage / DISKSTATS / UFS Wear
+      if (line.includes('Data-Free:')) {
+        const m = line.match(/Data-Free:\s*(\d+)K\s*\/\s*(\d+)K/i);
+        if (m) {
+          vs.dataTotalKb = Number(m[2]);
+          vs.dataUsedKb = Number(m[2]) - Number(m[1]);
+        }
+      }
+      if (line.includes('bDeviceLifeTimeEstA')) {
+        const m = line.match(/bDeviceLifeTimeEstA[:=\s]+0x([0-9a-fA-F]+)/);
+        if (m) vs.ufsWearA = parseInt(m[1], 16);
+      }
+
+      // Critical Hardware & Kernel Faults
+      if (/Kernel panic - not syncing|Unable to handle kernel NULL pointer|BUG: kernel/i.test(line)) {
+        if (ev.kernelPanics.length < 15) ev.kernelPanics.push(line.trim().slice(0, 220));
+      }
+      if (/I\/O error, dev (sda|mmcblk|dm-)|EXT4-fs error|F2FS-fs.*error|ufs.*error/i.test(line)) {
+        if (ev.storageIoErrors.length < 15) ev.storageIoErrors.push(line.trim().slice(0, 220));
+      }
+      if (/PMIC.*fault|OCP|OVP|UVLO|qpnp-fg.*error/i.test(line)) {
+        if (ev.pmicFaults.length < 10) ev.pmicFaults.push(line.trim().slice(0, 220));
+      }
+      if (/lowmemorykiller|lmkd.*Kill/i.test(line)) ev.lmkKills++;
+      if (/thermal.*throttl|mi_thermald|CpTdieHot|vivo_thermal/i.test(line)) ev.thermalThrottles++;
+      if (/millet_pkg|OplusHans/i.test(line)) ev.milletFreezes++;
+      if (/Theia.*hang|theia_event/i.test(line)) ev.theiaHangs++;
+      if (/subsystem_restart.*modem|modem.*crashed/i.test(line)) ev.modemSsr++;
+      if (/FATAL EXCEPTION:|Process:\s+([a-zA-Z0-9._]+),\s*PID:/i.test(line)) {
+        const m = line.match(/Process:\s+([a-zA-Z0-9._]+)/);
+        if (m) ev.appCrashes[m[1]] = (ev.appCrashes[m[1]] || 0) + 1;
+      }
+      if (/ANR in ([a-zA-Z0-9._]+)/.test(line)) {
+        const m = line.match(/ANR in ([a-zA-Z0-9._]+)/);
+        if (m && ev.anrList.length < 25) ev.anrList.push(m[1]);
+      }
+      if (/NfcService|libnfc-nci.*error|nfc.*hal.*fail/i.test(line)) {
+        if (ev.nfcHalErrors.length < 10) ev.nfcHalErrors.push(line.trim().slice(0, 200));
+      }
+    }
+
+    async function streamScanText(readableStream, name, context, collector) {
+      const reader = readableStream.getReader();
+      const decoder = new TextDecoder('utf-8', { fatal: false });
+      let carry = '';
+      let lineCount = 0;
+      const preview = [];
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        collector.bytesProcessed += value.byteLength;
+        const chunk = decoder.decode(value, { stream: true });
+        const parts = (carry + chunk).split(/\r?\n/);
+        carry = parts.pop();
+        for (const line of parts) {
+          lineCount++;
+          if (preview.length < 120) preview.push(line);
+          analyzeAndroidLine(line, context, collector);
+        }
+      }
+      if (carry.length > 0) {
+        lineCount++;
+        if (preview.length < 120) preview.push(carry);
+        analyzeAndroidLine(carry, context, collector);
+      }
+      collector.totalLines += lineCount;
+      collector.previews[name] = preview;
+      return lineCount;
+    }
+
+    // -------------------------------------------------------------------------
+    // POSIX TAR UNPACKER (Handles Powerlog_*.tar.gz and nested .PLSQL.gz)
+    // -------------------------------------------------------------------------
+    async function processTarBuffer(tarBuf, containerName, collector) {
+      const decoder = new TextDecoder('utf-8', { fatal: false });
+      let pos = 0;
+      while (pos + 512 <= tarBuf.length) {
+        const header = tarBuf.subarray(pos, pos + 512);
+        let allZero = true;
+        for (let i = 0; i < 512; i++) { if (header[i] !== 0) { allZero = false; break; } }
+        if (allZero) break;
+
+        const name = decoder.decode(header.subarray(0, 100)).replace(/\0.*$/, '').trim();
+        const sizeOct = decoder.decode(header.subarray(124, 136)).replace(/\0.*$/, '').trim();
+        const typeFlag = header[156];
+        const size = parseInt(sizeOct, 8) || 0;
+        pos += 512;
+
+        if (name && typeFlag !== 53) { // Not a directory ('5')
+          collector.totalEntries++;
+          const kind = classifyAppleFile(name);
+          if (size > 0 && pos + size <= tarBuf.length) {
+            let slice = tarBuf.subarray(pos, pos + size);
+            const lowerName = name.toLowerCase();
+            if (isNonLogBinaryEntry(name)) {
+              recordLedger(collector, `${containerName}/${name}`, size, 'TAR Binary', 'VERIFIED — Non-Log Binary', 'binary');
+            } else if (kind === 'benign') {
+              collector.iosBundle.benignCount++;
+              recordLedger(collector, `${containerName}/${name}`, size, 'Apple Telemetry', 'VERIFIED — Benign Telemetry', 'benign');
+            } else {
+              // Auto-decompress nested .gz inside TAR (e.g., CurrentPowerlog.PLSQL.gz)
+              if (lowerName.endsWith('.gz') || (slice.length >= 2 && slice[0] === 0x1F && slice[1] === 0x8B)) {
+                try {
+                  const ds = new Blob([slice]).stream().pipeThrough(new DecompressionStream('gzip'));
+                  slice = new Uint8Array(await new Response(ds).arrayBuffer());
+                  collector.bytesProcessed += slice.byteLength;
+                } catch (_) {}
+              }
+
+              if (isSqliteBytes(slice) || /\.(?:plsql|epsql|cesql|xcsql|sqlite|db)(?:\.gz)?$/i.test(lowerName)) {
+                const sqlStatus = await parseApplePowerlogSqlite(slice, name, collector);
+                recordLedger(collector, `${containerName}/${name}`, size, 'Apple Powerlog SQLite', sqlStatus, sqlStatus.startsWith('ERROR') ? 'error' : 'full');
+              } else {
+                const txt = decoder.decode(slice);
+                if (kind || isAppleIpsContent(txt.slice(0, 1024))) {
+                  parseIosIpsText(txt, name, collector);
+                  recordLedger(collector, `${containerName}/${name}`, size, 'TAR Apple IPS', 'VERIFIED — Full Parse', 'full');
+                } else {
+                  const linesRead = await streamScanText(new Blob([slice]).stream(), name, 'RAW_LOG', collector);
+                  recordLedger(collector, `${containerName}/${name}`, size, 'TAR Text Log', `VERIFIED — ${linesRead.toLocaleString()} lines`, 'full');
+                }
+              }
+            }
+          } else {
+            recordLedger(collector, `${containerName}/${name}`, size, 'TAR Entry', 'VERIFIED — Empty File (0B)', 'full');
+          }
+        }
+        pos += Math.ceil(size / 512) * 512;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // RAR4 & RAR5 BINARY MANIFEST AUDITOR
+    // -------------------------------------------------------------------------
+    function auditRarManifest(u8, containerName, collector) {
+      collector.archiveType = 'RAR Archive (Manifest Audit)';
+      collector.iosBundle.detected = true;
+      const text = new TextDecoder('latin1').decode(u8);
+      const matches = text.match(/[A-Za-z0-9._/-]+\.(?:ips(?:\.ca\.synced|\.synced)?|tar\.gz|plsql|txt|log)/gi) || [];
+      const unique = Array.from(new Set(matches));
+      collector.iosBundle.rarEntries = unique.length;
+
+      for (const entry of unique) {
+        collector.totalEntries++;
+        const kind = classifyAppleFile(entry);
+        if (kind === 'benign') {
+          collector.iosBundle.benignCount++;
+          recordLedger(collector, `${containerName}/${entry}`, 0, 'RAR Manifest', 'VERIFIED — Benign Telemetry', 'benign');
+        } else if (kind === 'jetsam') {
+          collector.iosBundle.jetsam.push({ file: entry, timestamp: 'In RAR', largestProcess: 'Extract .rar to inspect' });
+          recordLedger(collector, `${containerName}/${entry}`, 0, 'RAR Manifest', 'HEADER ONLY — Extract to Read', 'header');
+        } else if (kind === 'panic') {
+          collector.iosBundle.panics.push({ file: entry, timestamp: 'In RAR', subsystem: 'Extract .rar to inspect', snippet: 'Compressed inside RAR' });
+          recordLedger(collector, `${containerName}/${entry}`, 0, 'RAR Manifest', 'HEADER ONLY — Extract to Read', 'header');
+        } else {
+          if (kind === 'powerlog') collector.iosBundle.powerlogCount++;
+          if (kind === 'wifi') collector.iosBundle.wifiLqmCount++;
+          if (kind === 'analytics') collector.iosBundle.analyticsCount++;
+          recordLedger(collector, `${containerName}/${entry}`, 0, 'RAR Manifest', 'HEADER ONLY — Extract to Read', 'header');
+        }
+      }
+      postMessage({ type: 'log', text: `[rar] Audited ${unique.length} file headers inside "${containerName}".`, color: 'text-amber-300' });
+    }
+
+    // -------------------------------------------------------------------------
+    // RECURSIVE ZIP PROCESSOR
+    // -------------------------------------------------------------------------
+    async function processZipBuffer(arrayBuffer, containerName, collector, depth = 0) {
+      ensureJsZip();
+      const zip = await JSZip.loadAsync(arrayBuffer);
+      const entries = Object.values(zip.files).filter(f => !f.dir);
+      postMessage({ type: 'log', text: `[zip] Opened "${containerName}" — ${entries.length} files discovered.`, color: 'text-sky-300' });
+
+      let processed = 0;
+      for (const entry of entries) {
+        processed++;
+        collector.totalEntries++;
+        const name = entry.name;
+        const lower = name.toLowerCase();
+        const size = (entry._data && entry._data.uncompressedSize) || 0;
+
+        if (depth === 0 && (processed % 5 === 0 || processed === entries.length)) {
+          const pct = Math.min(95, Math.round((processed / Math.max(1, entries.length)) * 90) + 5);
+          postMessage({ type: 'progress', pct, subtitle: `Scanning (${processed}/${entries.length}): ${name.split('/').pop()}` });
+        }
+
+        if (isNonLogBinaryEntry(name)) {
+          recordLedger(collector, name, size, 'ZIP Binary', 'VERIFIED — Non-Log Binary', 'binary');
+          continue;
+        }
+
+        const appleKind = classifyAppleFile(name);
+        if (appleKind === 'benign') {
+          collector.iosBundle.detected = true;
+          collector.iosBundle.benignCount++;
+          recordLedger(collector, name, size, 'Apple Telemetry', 'VERIFIED — Benign Telemetry', 'benign');
+          continue;
+        }
+
+        // Nested ZIP
+        if (lower.endsWith('.zip') && depth < 2) {
+          const buf = await entry.async('arraybuffer');
+          recordLedger(collector, name, size || buf.byteLength, 'Nested ZIP', 'VERIFIED — Unpacked Recursively', 'full');
+          await processZipBuffer(buf, name, collector, depth + 1);
+          continue;
+        }
+
+        // Nested .tar.gz / .tgz (e.g. Apple Powerlog_*.tar.gz)
+        if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) {
+          postMessage({ type: 'log', text: `[zip] Extracting nested TAR.GZ "${name}"...`, color: 'text-indigo-300' });
+          const gzBuf = await entry.async('arraybuffer');
+          try {
+            const ds = new Blob([gzBuf]).stream().pipeThrough(new DecompressionStream('gzip'));
+            const tarBuf = new Uint8Array(await new Response(ds).arrayBuffer());
+            collector.bytesProcessed += tarBuf.byteLength;
+            recordLedger(collector, name, size || gzBuf.byteLength, 'Nested TAR.GZ', 'VERIFIED — Extracted', 'full');
+            await processTarBuffer(tarBuf, name, collector);
+          } catch (err) {
+            recordLedger(collector, name, size, 'Nested TAR.GZ', 'ERROR — ' + err.message, 'error');
+          }
+          continue;
+        }
+
+        // Nested SQLite / PLSQL directly inside ZIP
+        if (/\.(?:plsql|epsql|cesql|xcsql|sqlite|db)$/i.test(lower)) {
+          const u8 = await entry.async('uint8array');
+          collector.bytesProcessed += u8.byteLength;
+          const sqlStatus = await parseApplePowerlogSqlite(u8, name, collector);
+          recordLedger(collector, name, size || u8.byteLength, 'Apple Powerlog SQLite', sqlStatus, sqlStatus.startsWith('ERROR') ? 'error' : 'full');
+          continue;
+        }
+
+        // Nested .gz (Android dropbox/*.txt.gz or .PLSQL.gz)
+        if (lower.endsWith('.gz')) {
+          try {
+            const gzBuf = await entry.async('arraybuffer');
+            const ds = new Blob([gzBuf]).stream().pipeThrough(new DecompressionStream('gzip'));
+            const u8 = new Uint8Array(await new Response(ds).arrayBuffer());
+            collector.bytesProcessed += u8.byteLength;
+            if (isSqliteBytes(u8)) {
+              const sqlStatus = await parseApplePowerlogSqlite(u8, name, collector);
+              recordLedger(collector, name, size, 'GZIP SQLite', sqlStatus, sqlStatus.startsWith('ERROR') ? 'error' : 'full');
+            } else {
+              const linesRead = await streamScanText(new Blob([u8]).stream(), name, 'DROPBOX', collector);
+              recordLedger(collector, name, size, 'GZIP Text', `VERIFIED — ${linesRead.toLocaleString()} lines`, 'full');
+            }
+          } catch (err) {
+            recordLedger(collector, name, size, 'GZIP', 'ERROR — ' + err.message, 'error');
+          }
+          continue;
+        }
+
+        // Apple .ips files
+        if (appleKind) {
+          const txt = await entry.async('string');
+          collector.bytesProcessed += txt.length;
+          parseIosIpsText(txt, name, collector);
+          recordLedger(collector, name, size || txt.length, 'Apple IPS', 'VERIFIED — Full Parse', 'full');
+          continue;
+        }
+
+        // General Android / Text logs
+        const u8 = await entry.async('uint8array');
+        if (isSqliteBytes(u8)) {
+          const sqlStatus = await parseApplePowerlogSqlite(u8, name, collector);
+          recordLedger(collector, name, size || u8.byteLength, 'SQLite DB', sqlStatus, sqlStatus.startsWith('ERROR') ? 'error' : 'full');
+        } else {
+          const headStr = new TextDecoder('utf-8', { fatal: false }).decode(u8.subarray(0, 1024));
+          if (isAppleIpsContent(headStr)) {
+            const fullTxt = new TextDecoder('utf-8', { fatal: false }).decode(u8);
+            collector.bytesProcessed += u8.byteLength;
+            parseIosIpsText(fullTxt, name, collector);
+            recordLedger(collector, name, size || u8.byteLength, 'Apple IPS (Sniffed)', 'VERIFIED — Full Parse', 'full');
+          } else {
+            const linesRead = await streamScanText(new Blob([u8]).stream(), name, 'ANDROID_LOG', collector);
+            recordLedger(collector, name, size || u8.byteLength, 'Text Stream', `VERIFIED — ${linesRead.toLocaleString()} lines`, 'full');
+          }
+        }
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // REPORT SYNTHESIZER
+    // -------------------------------------------------------------------------
+    function synthesizeReport(collector) {
+      const p = collector.props;
+      const vb = collector.vitals.battery;
+      const vs = collector.vitals.storage;
+      const ios = collector.iosBundle;
+      const ev = collector.androidEvents;
+
+      // Fallback fingerprint parser for Android
+      if (p.fingerprint && (!p.brand || !p.device || !p.androidVer)) {
+        const m = p.fingerprint.match(/^([^/]+)\/([^/]+)\/([^:]+):([^/]+)\/([^/]+)/);
+        if (m) {
+          if (!p.brand) p.brand = m[1];
+          if (!p.device) p.device = m[3];
+          if (!p.androidVer) p.androidVer = m[4];
+          if (!p.buildId) p.buildId = m[5];
+        }
+      }
+
+      const isApple = ios.detected && !p.brand && !p.androidVer;
+      let oem = isApple ? 'Apple' : (p.brand || p.manufacturer || 'Android / Generic');
+      oem = oem.charAt(0).toUpperCase() + oem.slice(1);
+
+      // Device Title & Subtitle
+      let deviceTitle = 'Unknown Device';
+      let deviceSub = '';
+      if (isApple) {
+        const mapped = p.iosProduct ? (APPLE_MODELS[p.iosProduct] || p.iosProduct) : null;
+        deviceTitle = mapped ? (APPLE_MODELS[p.iosProduct] ? `${mapped} (${p.iosProduct})` : mapped) : 'Apple iOS Device';
+        deviceSub = [p.iosOsVersion || (p.iosBuild ? `Build ${p.iosBuild}` : 'iOS Diagnostics'), p.iosSku ? `SKU ${p.iosSku}` : null].filter(Boolean).join(' • ');
+      } else {
+        deviceTitle = [oem, p.marketName || p.model || p.device || 'Device'].join(' ');
+        let osStr = p.androidVer ? `Android ${p.androidVer}` : 'Android';
+        if (p.oneUiVer) {
+          const num = parseInt(p.oneUiVer, 10);
+          if (!isNaN(num) && num >= 10000) osStr += ` • One UI ${(Math.floor(num / 10000))}.${Math.floor((num % 10000) / 100)}`;
+        } else if (p.hyperOsVer) osStr += ` • HyperOS ${p.hyperOsVer}`;
+        else if (p.miuiVer) osStr += ` • MIUI ${p.miuiVer}`;
+        else if (p.colorOsVer) osStr += ` • ColorOS ${p.colorOsVer}`;
+        else if (p.vivoOsVer) osStr += ` • ${p.vivoOsVer}`;
+        deviceSub = [osStr, p.buildId, p.securityPatch ? `Patch ${p.securityPatch}` : null].filter(Boolean).join(' • ');
+      }
+
+      // Battery Summary
+      let healthPct = null, sourceField = 'Not Present', capDisplay = '--', cyclesDisplay = '--';
+      if (vb.iosMaxCapPct !== null || (vb.iosNomCap && vb.iosDesCap)) {
+        healthPct = vb.iosMaxCapPct !== null ? vb.iosMaxCapPct : Math.min(100, Math.round((vb.iosNomCap / vb.iosDesCap) * 100));
+        sourceField = (vb.iosNomCap && vb.iosDesCap) ? 'iOS Powerlog (.PLSQL)' : 'iOS CoreAnalytics';
+        capDisplay = (vb.iosNomCap && vb.iosDesCap) ? `${vb.iosNomCap} / ${vb.iosDesCap} mAh` : 'iOS Fuel Gauge';
+        cyclesDisplay = vb.iosCycles !== null ? `${vb.iosCycles} cycles` : 'N/A';
+      } else if (vb.samsungAsoc !== null) {
+        healthPct = vb.samsungAsoc;
+        sourceField = 'Samsung mSavedBatteryAsoc';
+        cyclesDisplay = vb.samsungCycles !== null ? `${vb.samsungCycles} cycles` : 'N/A';
+      } else if (vb.xiaomiMf05 && vb.xiaomiMf06) {
+        healthPct = Math.min(100, Math.round((vb.xiaomiMf05 / vb.xiaomiMf06) * 100));
+        sourceField = 'Xiaomi MF_05/MF_06';
+        capDisplay = `${vb.xiaomiMf05} / ${vb.xiaomiMf06} mAh`;
+        cyclesDisplay = vb.xiaomiMf02 !== null ? `${vb.xiaomiMf02} cycles` : 'N/A';
+      } else if (vb.oplusSoh !== null) {
+        healthPct = vb.oplusSoh;
+        sourceField = 'OPLUS batt_soh';
+      } else if (vb.androidSoh !== null) {
+        healthPct = vb.androidSoh;
+        sourceField = 'Android 14+ SoH';
+        cyclesDisplay = vb.androidCycles !== null ? `${vb.androidCycles} cycles` : 'N/A';
+      }
+
+      // Build Forensic Findings
+      const findings = [];
+      const addFinding = (severity, category, title, detail, advice) => {
+        findings.push({ severity, category, title, detail, advice });
+      };
+
+      // Apple Findings
+      if (ios.panics.length > 0) {
+        addFinding('critical', 'iOS Kernel Panic', `${ios.panics.length} Kernel Panic Log(s) Detected`,
+          ios.panics.map(x => `${x.file} [${x.subsystem}]: ${x.snippet}`).join('\n'),
+          'Hardware or kernel-level panic. If the subsystem points to SMC/I2C, NAND, or GPU repeatedly, run Apple Diagnostics or check flex cables / logic board.');
+      }
+      if (ios.crashes.length > 0) {
+        addFinding('warning', 'iOS App / Daemon Crash', `${ios.crashes.length} Crash Log(s) (bug_type 309)`,
+          ios.crashes.slice(0, 5).map(c => `${c.proc} — ${c.exception}${c.termination ? ' [' + c.termination + ']' : ''}`).join('\n'),
+          'Update affected apps or iOS. Repeated system daemon crashes may indicate corrupted app data or an iOS bug.');
+      }
+      if (ios.jetsam.length > 0) {
+        const procs = ios.jetsam.map(j => `${j.largestProcess} (${j.file})`).join(', ');
+        addFinding(ios.jetsam.length >= 5 ? 'warning' : 'info', 'iOS Memory Pressure', `${ios.jetsam.length} JetsamEvent Memory Kill(s)`,
+          `Largest process at kill time: ${procs}`,
+          'Occasional Jetsam kills are normal iOS RAM management. Frequent kills of foreground apps indicate memory leaks or low available RAM.');
+      }
+      if (ios.analyticsErrors.length > 0) {
+        addFinding('info', 'CoreAnalytics Telemetry', `${ios.analyticsErrors.length} Non-Fatal Telemetry Error Record(s)`,
+          ios.analyticsErrors.slice(0, 6).join('\n'),
+          'Logged by Apple CoreAnalytics subsystems; generally benign unless paired with visible app failures.');
+      }
+
+      // Android Findings
+      if (ev.kernelPanics.length > 0) {
+        addFinding('critical', 'Kernel Stability', `${ev.kernelPanics.length} Kernel Panic / Crash Signature(s)`,
+          ev.kernelPanics.slice(0, 4).join('\n'),
+          'Indicates severe kernel/driver fault or hardware instability. Check for pending firmware updates or hardware defects.');
+      }
+      if (ev.storageIoErrors.length > 0) {
+        addFinding('critical', 'Storage Health', `${ev.storageIoErrors.length} Storage I/O or Filesystem Error(s)`,
+          ev.storageIoErrors.slice(0, 4).join('\n'),
+          'Back up data immediately. Repeated UFS/eMMC I/O errors indicate failing flash memory.');
+      }
+      if (ev.pmicFaults.length > 0) {
+        addFinding('critical', 'Power / PMIC', `${ev.pmicFaults.length} PMIC Power Fault(s)`,
+          ev.pmicFaults.slice(0, 3).join('\n'),
+          'Inspect charging cable, battery connector, and PMIC health.');
+      }
+      if (ev.modemSsr > 0) {
+        addFinding('warning', 'Cellular Modem', `${ev.modemSsr} Modem Subsystem Restart(s) (SSR)`,
+          'Cellular baseband restarted due to firmware exception or RF fault.',
+          'Update carrier settings / OS firmware or test with a different SIM.');
+      }
+      if (ev.lmkKills > 20) {
+        addFinding('warning', 'Memory Pressure', `${ev.lmkKills} LowMemoryKiller (LMK) Terminations`,
+          'Heavy background process killing detected due to RAM pressure.',
+          'Reduce background heavy apps or disable aggressive RAM-hungry overlays.');
+      }
+      if (ev.thermalThrottles > 15) {
+        addFinding('warning', 'Thermal Management', `${ev.thermalThrottles} Thermal Throttling Events`,
+          'Device triggered thermal mitigation (CPU/GPU/charging throttling).',
+          'Avoid gaming while fast-charging and check for runaway background processes.');
+      }
+
+      const topCrashes = Object.entries(ev.appCrashes).sort((a, b) => b[1] - a[1]);
+      if (topCrashes.length > 0) {
+        const [topPkg, topCnt] = topCrashes[0];
+        addFinding(topCnt >= 5 ? 'warning' : 'info', 'Application Crashes', `Top Crashing Package: ${topPkg} (${topCnt}x)`,
+          topCrashes.slice(0, 5).map(([k, v]) => `${k}: ${v} crash(es)`).join('\n'),
+          'Clear cache/storage for the crashing app or update it from the Play Store.');
+      }
+      if (ev.anrList.length > 0) {
+        addFinding('warning', 'UI Responsiveness', `${ev.anrList.length} Application Not Responding (ANR) Event(s)`,
+          `Affected packages: ${Array.from(new Set(ev.anrList)).slice(0, 6).join(', ')}`,
+          'Main-thread freezes caused by heavy I/O, low memory, or buggy app code.');
+      }
+
+      // Battery Health Finding
+      if (healthPct !== null && healthPct < 80) {
+        addFinding('warning', 'Battery Degradation', `Battery Health Below 80% (${healthPct}%)`,
+          `Source: ${sourceField} | Capacity: ${capDisplay} | Cycles: ${cyclesDisplay}`,
+          'Battery is chemically degraded and may cause reduced runtime or unexpected shutdowns under peak load. Replacement recommended.');
+      }
+
+      if (findings.length === 0) {
+        addFinding('healthy', 'Overall Health', 'No Critical Hardware or System Faults Detected',
+          `Audited ${collector.ledger.length} file(s) and ${collector.totalLines.toLocaleString()} diagnostic lines with zero kernel panics, zero storage I/O faults, and zero fatal crash loops.`,
+          'Device diagnostic logs look clean and healthy.');
+      }
+
+      const criticalCount = findings.filter(f => f.severity === 'critical').length;
+      const warningCount = findings.filter(f => f.severity === 'warning').length;
+
+      return {
+        oem,
+        isApple,
+        archiveType: collector.archiveType,
+        deviceTitle,
+        deviceSub,
+        criticalCount,
+        warningCount,
+        totalFiles: collector.ledger.length,
+        totalLines: collector.totalLines,
+        battery: {
+          healthPct, sourceField, capDisplay, cyclesDisplay,
+          level: vb.level,
+          voltageMv: vb.voltageMv,
+          tempC: vb.tempTenthsC !== null ? (vb.tempTenthsC / 10).toFixed(1) : null
+        },
+        storage: {
+          iosCapacityGb: p.iosCapacityGb,
+          iosDramGb: p.iosDramGb,
+          dataUsedGb: vs.dataUsedKb ? (vs.dataUsedKb / 1048576).toFixed(1) : null,
+          dataTotalGb: vs.dataTotalKb ? (vs.dataTotalKb / 1048576).toFixed(1) : null,
+          ufsWearA: vs.ufsWearA
+        },
+        stability: {
+          panics: isApple ? ios.panics.length : ev.kernelPanics.length,
+          crashes: isApple ? ios.crashes.length : Object.values(ev.appCrashes).reduce((a, b) => a + b, 0),
+          memoryKills: isApple ? ios.jetsam.length : ev.lmkKills,
+          benignTelemetry: ios.benignCount
+        },
+        radio: {
+          carrier: p.iosCarrier || '--',
+          baseband: p.iosBaseband ? `${p.iosBaseband} (FW ${p.iosBasebandFw || '?'})` : (ev.modemSsr ? `${ev.modemSsr} SSRs` : 'Standard'),
+          wifi: p.iosWifiChip ? `Broadcom/Apple ${p.iosWifiChip}` : (ios.wifiLqmCount ? `${ios.wifiLqmCount} WiFi LQM logs` : '--')
+        },
+        findings,
+        ledger: collector.ledger,
+        previews: collector.previews
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // WORKER ENTRYPOINT
+    // -------------------------------------------------------------------------
+    self.onmessage = async (e) => {
+      const { files } = e.data;
+      const collector = createCollector();
+
+      try {
+        postMessage({ type: 'progress', pct: 5, subtitle: `Reading ${files.length} uploaded file(s)...` });
+
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          const lower = file.name.toLowerCase();
+          const headSlice = file.slice(0, 1024);
+          const headBuf = new Uint8Array(await headSlice.arrayBuffer());
+          const headStr = new TextDecoder('utf-8', { fatal: false }).decode(headBuf);
+
+          const isZipSig = headBuf.length >= 4 && headBuf[0] === 0x50 && headBuf[1] === 0x4B && headBuf[2] === 0x03 && headBuf[3] === 0x04;
+          const isGzSig = headBuf.length >= 2 && headBuf[0] === 0x1F && headBuf[1] === 0x8B;
+          const isRarSig = headBuf.length >= 4 && headBuf[0] === 0x52 && headBuf[1] === 0x61 && headBuf[2] === 0x72 && headBuf[3] === 0x21;
+          const isIosByExt = /\.(ips|ips\.synced|ips\.ca\.synced|panic)$/i.test(lower);
+          const isIosByContent = isAppleIpsContent(headStr);
+
+          if (isZipSig || lower.endsWith('.zip')) {
+            collector.archiveType = 'ZIP Archive';
+            const buf = await file.arrayBuffer();
+            await processZipBuffer(buf, file.name, collector, 0);
+          } else if (isRarSig || lower.endsWith('.rar')) {
+            const u8 = new Uint8Array(await file.arrayBuffer());
+            auditRarManifest(u8, file.name, collector);
+          } else if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) {
+            collector.archiveType = 'TAR.GZ Archive';
+            const ds = file.stream().pipeThrough(new DecompressionStream('gzip'));
+            const tarBuf = new Uint8Array(await new Response(ds).arrayBuffer());
+            collector.bytesProcessed += tarBuf.byteLength;
+            await processTarBuffer(tarBuf, file.name, collector);
+          } else if (isSqliteBytes(headBuf) || /\.(?:plsql|epsql|cesql|sqlite)$/i.test(lower)) {
+            collector.archiveType = 'Apple Powerlog SQLite (.PLSQL)';
+            collector.totalEntries++;
+            const u8 = new Uint8Array(await file.arrayBuffer());
+            collector.bytesProcessed += u8.byteLength;
+            const sqlStatus = await parseApplePowerlogSqlite(u8, file.name, collector);
+            recordLedger(collector, file.name, file.size, 'Apple Powerlog SQLite', sqlStatus, sqlStatus.startsWith('ERROR') ? 'error' : 'full');
+          } else if (isGzSig || lower.endsWith('.gz')) {
+            collector.archiveType = 'GZIP Compressed File';
+            collector.totalEntries++;
+            const ds = file.stream().pipeThrough(new DecompressionStream('gzip'));
+            const decompBuf = new Uint8Array(await new Response(ds).arrayBuffer());
+            collector.bytesProcessed += decompBuf.byteLength;
+            if (isSqliteBytes(decompBuf)) {
+              const sqlStatus = await parseApplePowerlogSqlite(decompBuf, file.name, collector);
+              recordLedger(collector, file.name, file.size, 'GZIP Powerlog SQLite', sqlStatus, sqlStatus.startsWith('ERROR') ? 'error' : 'full');
+            } else {
+              const linesRead = await streamScanText(new Blob([decompBuf]).stream(), file.name, 'RAW_LOG', collector);
+              recordLedger(collector, file.name, file.size, 'GZIP Stream', `VERIFIED — ${linesRead.toLocaleString()} lines`, 'full');
+            }
+          } else if (isIosByExt || isIosByContent) {
+            collector.archiveType = 'Apple IPS / CoreAnalytics';
+            collector.totalEntries++;
+            const txt = await file.text();
+            collector.bytesProcessed += txt.length;
+            parseIosIpsText(txt, file.name, collector);
+            recordLedger(collector, file.name, file.size, 'Apple IPS', 'VERIFIED — Full Parse', 'full');
+          } else {
+            collector.archiveType = 'Plain Text Diagnostic Log';
+            collector.totalEntries++;
+            const linesRead = await streamScanText(file.stream(), file.name, 'RAW_LOG', collector);
+            recordLedger(collector, file.name, file.size, 'Text Stream', `VERIFIED — ${linesRead.toLocaleString()} lines`, 'full');
+          }
+        }
+
+        postMessage({ type: 'progress', pct: 98, subtitle: 'Synthesizing forensic report...' });
+        const report = synthesizeReport(collector);
+        postMessage({ type: 'done', report });
+      } catch (err) {
+        postMessage({ type: 'error', message: err.message || String(err) });
+      }
+    };
+  </script>
+
+  <!-- =========================================================================
+       LOCAL ASYNC FORENSIC ENGINE & UI CONTROLLER (Sandbox-Safe, No Blob Worker)
+       ========================================================================= -->
+  <script>
+    'use strict';
+
+    let currentReport = null;
+    let activeScanId = 0;
+    let processingMode = 'auto';
+    let sqlJsPromise = null;
+
+    const $ = (id) => document.getElementById(id);
+    const yieldUI = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    function showToast(msg, type = 'info') {
+      const colors = {
+        info: 'bg-slate-800 border-sky-500/40 text-sky-200',
+        success: 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200',
+        error: 'bg-rose-950/90 border-rose-500/40 text-rose-200'
+      };
+      const el = document.createElement('div');
+      el.className = `px-4 py-3 rounded-xl border text-xs font-medium shadow-xl transition-all ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      $('toast-container').appendChild(el);
+      setTimeout(() => el.remove(), 5000);
+    }
+
+    window.addEventListener('error', (ev) => {
+      showToast('Runtime error: ' + (ev.message || 'Unknown error'), 'error');
+    });
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatBytes(b) {
+      if (!b) return '0 B';
+      if (b < 1024) return b + ' B';
+      if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+      return (b / 1048576).toFixed(2) + ' MB';
+    }
+
+    function appendTerminal(text, color = 'text-slate-300') {
+      const div = document.createElement('div');
+      div.className = color;
+      div.textContent = text;
+      const term = $('terminal-log');
+      term.appendChild(div);
+      term.scrollTop = term.scrollHeight;
+    }
+
+    function updateProgress(pct, subtitle) {
+      $('progress-bar').style.width = `${pct}%`;
+      $('progress-pct').textContent = `${pct}%`;
+      if (subtitle) $('progress-subtitle').textContent = subtitle;
+    }
+
+    async function getSqlJs() {
+      if (!sqlJsPromise) {
+        if (typeof window.initSqlJs !== 'function') {
+          throw new Error('sql.js library failed to load from CDN.');
+        }
+        sqlJsPromise = window.initSqlJs({
+          locateFile: (file) => 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/' + file
+        });
+      }
+      return sqlJsPromise;
+    }
+
+    async function gunzipBytes(u8) {
+      if (typeof window.pako !== 'undefined' && typeof window.pako.ungzip === 'function') {
+        try {
+          return window.pako.ungzip(u8);
+        } catch (_) {}
+      }
+      if (typeof DecompressionStream !== 'undefined') {
+        const ds = new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'));
+        return new Uint8Array(await new Response(ds).arrayBuffer());
+      }
+      throw new Error('GZIP decompression is unavailable in this browser.');
+    }
+
+    const APPLE_MODELS = {
+      'iPhone12,1': 'iPhone 11', 'iPhone12,3': 'iPhone 11 Pro', 'iPhone12,5': 'iPhone 11 Pro Max',
+      'iPhone12,8': 'iPhone SE (2nd gen)',
+      'iPhone13,1': 'iPhone 12 mini', 'iPhone13,2': 'iPhone 12', 'iPhone13,3': 'iPhone 12 Pro', 'iPhone13,4': 'iPhone 12 Pro Max',
+      'iPhone14,2': 'iPhone 13 Pro', 'iPhone14,3': 'iPhone 13 Pro Max', 'iPhone14,4': 'iPhone 13 mini', 'iPhone14,5': 'iPhone 13',
+      'iPhone14,6': 'iPhone SE (3rd gen)', 'iPhone14,7': 'iPhone 14', 'iPhone14,8': 'iPhone 14 Plus',
+      'iPhone15,2': 'iPhone 14 Pro', 'iPhone15,3': 'iPhone 14 Pro Max',
+      'iPhone15,4': 'iPhone 15', 'iPhone15,5': 'iPhone 15 Plus',
+      'iPhone16,1': 'iPhone 15 Pro', 'iPhone16,2': 'iPhone 15 Pro Max',
+      'iPhone17,1': 'iPhone 16 Pro', 'iPhone17,2': 'iPhone 16 Pro Max', 'iPhone17,3': 'iPhone 16', 'iPhone17,4': 'iPhone 16 Plus', 'iPhone17,5': 'iPhone 16e',
+      'iPhone18,1': 'iPhone 17 Pro', 'iPhone18,2': 'iPhone 17 Pro Max', 'iPhone18,3': 'iPhone 17', 'iPhone18,4': 'iPhone 17 Air'
+    };
+
+    function createCollector() {
+      return {
+        archiveType: 'Diagnostic File',
+        totalEntries: 0,
+        totalLines: 0,
+        bytesProcessed: 0,
+        ledger: [],
+        previews: {},
+        props: {
+          brand: null, manufacturer: null, model: null, marketName: null, device: null,
+          androidVer: null, sdkVer: null, buildId: null, fingerprint: null, securityPatch: null,
+          oneUiVer: null, miuiVer: null, hyperOsVer: null, colorOsVer: null, vivoOsVer: null,
+          iosProduct: null, iosOsVersion: null, iosBuild: null, iosSku: null,
+          iosBaseband: null, iosBasebandFw: null, iosWifiChip: null, iosCarrier: null,
+          iosCapacityGb: null, iosDramGb: null
+        },
+        vitals: {
+          battery: {
+            level: null, voltageMv: null, tempTenthsC: null,
+            iosMaxCapPct: null, iosCycles: null, iosNomCap: null, iosDesCap: null,
+            samsungAsoc: null, samsungCycles: null,
+            xiaomiMf05: null, xiaomiMf06: null, xiaomiMf02: null,
+            oplusSoh: null, androidSoh: null, androidCycles: null
+          },
+          storage: {
+            dataUsedKb: null, dataTotalKb: null, ufsWearA: null
+          }
+        },
+        iosBundle: {
+          detected: false,
+          panics: [],
+          crashes: [],
+          jetsam: [],
+          resources: [],
+          analyticsCount: 0,
+          analyticsErrors: [],
+          wifiLqmCount: 0,
+          benignCount: 0,
+          powerlogCount: 0,
+          rarEntries: 0
+        },
+        androidEvents: {
+          kernelPanics: [],
+          storageIoErrors: [],
+          pmicFaults: [],
+          nfcHalErrors: [],
+          lmkKills: 0,
+          thermalThrottles: 0,
+          milletFreezes: 0,
+          theiaHangs: 0,
+          modemSsr: 0,
+          appCrashes: {},
+          anrList: []
+        }
+      };
+    }
+
+    function recordLedger(collector, path, size, parser, status, category) {
+      collector.ledger.push({ path, size: size || 0, parser, status, category });
+    }
+
+    function isSqliteBytes(u8) {
+      return u8 && u8.length >= 16 &&
+        u8[0] === 0x53 && u8[1] === 0x51 && u8[2] === 0x4C && u8[3] === 0x69 &&
+        u8[4] === 0x74 && u8[5] === 0x65 && u8[6] === 0x20 && u8[7] === 0x66;
+    }
+
+    function isNonLogBinaryEntry(path) {
+      const p = path.toLowerCase();
+      if (/\.(png|jpg|jpeg|webp|gif|bmp|ico|apk|so|dex|odex|vdex|art|ttf|otf|woff2?|mp3|mp4|wav|ogg|pcapng|pb|proto|db-wal|db-shm|bin|img|elf)$/i.test(p)) return true;
+      if (p.startsWith('proto/') || p.endsWith('visible_windows.zip') || p.includes('wm_trace') || p.includes('ime_trace') || p.endsWith('manifest-bytes')) return true;
+      if (/^fs\/proc\/\d+\/mountinfo$/.test(p) || /^fs\/[^/]+\/etc\/vintf\/.*\.xml$/.test(p)) return true;
+      return false;
+    }
+
+    function classifyAppleFile(name) {
+      const base = name.split('/').pop().toLowerCase();
+      if (/^(panic-full|panic-base|resetcounter)/.test(base)) return 'panic';
+      if (/^jetsamevent/.test(base)) return 'jetsam';
+      if (/^analytics-.*\.ips/.test(base)) return 'analytics';
+      if (/^wifilqmmetrics/.test(base)) return 'wifi';
+      if (/powerlog.*\.tar\.gz$/i.test(base)) return 'powerlog';
+      if (/^(sirisearchfeedback|sfa-|xp_amp_|proactive_event_tracker|differentialprivacy|awdd|com\.apple\.trial)/.test(base)) return 'benign';
+      if (/\.(ips|ips\.synced|ips\.ca\.synced|panic)$/i.test(base)) return 'ips';
+      return null;
+    }
+
+    function isAppleIpsContent(headStr) {
+      if (!headStr) return false;
+      return /"bug_type"\s*:\s*"?\d+"?/.test(headStr) || /"_marker"\s*:\s*"<metadata>"/.test(headStr) || /"panicString"\s*:/.test(headStr);
+    }
+
+    // -------------------------------------------------------------------------
+    // APPLE POWERLOG SQLITE (.PLSQL / .PLSQL.gz) DECODER
+    // -------------------------------------------------------------------------
+    async function parseApplePowerlogSqlite(uint8Array, fileName, collector) {
+      const vb = collector.vitals.battery;
+      const p = collector.props;
+      collector.iosBundle.detected = true;
+      collector.iosBundle.powerlogCount++;
+
+      try {
+        appendTerminal(`[sqlite] Loading sql.js WASM to inspect "${fileName}" (${(uint8Array.byteLength / 1048576).toFixed(2)} MB)...`, 'text-sky-300');
+        await yieldUI();
+        const SQL = await getSqlJs();
+        const db = new SQL.Database(uint8Array);
+        const preview = [`=== Apple Powerlog SQLite: ${fileName} ===`];
+
+        const tblRes = db.exec("SELECT name FROM sqlite_master WHERE type='table'");
+        const tables = tblRes.length ? tblRes[0].values.map(r => String(r[0])) : [];
+        preview.push(`Discovered ${tables.length} SQLite tables.`);
+
+        const cfgTbl = tables.find(t => /ConfigAgent.*Config/i.test(t));
+        if (cfgTbl) {
+          try {
+            const cfgRes = db.exec(`SELECT * FROM "${cfgTbl}" ORDER BY ROWID DESC LIMIT 1`);
+            if (cfgRes.length && cfgRes[0].values.length) {
+              const cols = cfgRes[0].columns;
+              const vals = cfgRes[0].values[0];
+              const row = {};
+              cols.forEach((c, idx) => { row[c] = vals[idx]; });
+              preview.push(`[${cfgTbl}] ` + JSON.stringify(row).slice(0, 320));
+              if ((row.Device || row.HardwareModel) && !p.iosProduct) p.iosProduct = String(row.Device || row.HardwareModel);
+              if (row.Build && !p.iosBuild) p.iosBuild = String(row.Build);
+              if (row.OSVersion && !p.iosOsVersion) p.iosOsVersion = String(row.OSVersion);
+              if (row.DeviceName && !p.model) p.model = String(row.DeviceName);
+            }
+          } catch (_) {}
+        }
+
+        const battTables = tables.filter(t => /BatteryAgent.*Battery/i.test(t) || /BatteryUI/i.test(t));
+        battTables.sort((a, b) => {
+          const score = (n) => /EventBackward_Battery$/i.test(n) ? 0 : (/EventBackward_Battery/i.test(n) ? 1 : (/Battery$/i.test(n) ? 2 : 3));
+          return score(a) - score(b);
+        });
+
+        let batteryExtracted = false;
+        for (const bt of battTables) {
+          try {
+            const res = db.exec(`SELECT * FROM "${bt}" ORDER BY ROWID DESC LIMIT 10`);
+            if (!res.length || !res[0].values.length) continue;
+            const cols = res[0].columns;
+            for (const vals of res[0].values) {
+              const row = {};
+              cols.forEach((c, idx) => { row[c] = vals[idx]; });
+              const pick = (...keys) => {
+                for (const k of keys) {
+                  if (row[k] !== undefined && row[k] !== null && row[k] !== '') {
+                    const num = Number(row[k]);
+                    if (!isNaN(num)) return num;
+                  }
+                }
+                return null;
+              };
+
+              const cyc = pick('CycleCount', 'cycleCount', 'BatteryCycleCount');
+              const nom = pick('NominalChargeCapacity', 'AppleRawMaxCapacity', 'MaxCapacity');
+              const des = pick('DesignCapacity', 'designCapacity');
+              const maxPct = pick('MaximumCapacityPercent', 'MaxCapacityPercent');
+              const lvl = pick('Level', 'RawLevel', 'BatteryLevel');
+              const volt = pick('Voltage', 'voltage');
+              const temp = pick('Temperature', 'temperature');
+
+              if (cyc !== null && vb.iosCycles === null) vb.iosCycles = Math.round(cyc);
+              if (nom !== null && nom > 500 && vb.iosNomCap === null) vb.iosNomCap = Math.round(nom);
+              if (des !== null && des > 500 && vb.iosDesCap === null) vb.iosDesCap = Math.round(des);
+              if (maxPct !== null && maxPct > 0 && maxPct <= 100 && vb.iosMaxCapPct === null) vb.iosMaxCapPct = Math.round(maxPct);
+              if (lvl !== null && vb.level === null) vb.level = Math.round(lvl);
+              if (volt !== null && vb.voltageMv === null) vb.voltageMv = volt > 100 ? Math.round(volt) : Math.round(volt * 1000);
+              if (temp !== null && vb.tempTenthsC === null) {
+                vb.tempTenthsC = temp > 200 ? Math.round(temp / 10) : Math.round(temp * 10);
+              }
+
+              if (cyc !== null || nom !== null || des !== null || maxPct !== null) {
+                batteryExtracted = true;
+                preview.push(`[${bt}] CycleCount=${cyc ?? '--'}, Nominal=${nom ?? '--'}mAh, Design=${des ?? '--'}mAh, MaxPct=${maxPct ?? '--'}%, Level=${lvl ?? '--'}%, Voltage=${volt ?? '--'}mV, Temp=${temp ?? '--'}`);
+                break;
+              }
+            }
+          } catch (_) {}
+          if (batteryExtracted && vb.iosCycles !== null && vb.iosNomCap !== null && vb.iosDesCap !== null) break;
+        }
+
+        if (vb.iosMaxCapPct === null && vb.iosNomCap && vb.iosDesCap) {
+          vb.iosMaxCapPct = Math.min(100, Math.round((vb.iosNomCap / vb.iosDesCap) * 100));
+        }
+
+        db.close();
+        collector.totalLines += preview.length;
+        collector.previews[fileName] = preview;
+        appendTerminal(`[sqlite] Powerlog "${fileName}": Health=${vb.iosMaxCapPct ?? 'N/A'}%, Cycles=${vb.iosCycles ?? 'N/A'}, Cap=${vb.iosNomCap ?? '?'}/${vb.iosDesCap ?? '?'} mAh.`, 'text-emerald-400');
+        return batteryExtracted ? 'VERIFIED — Powerlog Battery Extracted' : `VERIFIED — SQLite Audited (${tables.length} tables)`;
+      } catch (err) {
+        appendTerminal(`[sqlite] Warning on "${fileName}": ${err.message}`, 'text-amber-300');
+        return 'ERROR — SQLite Read Failed: ' + err.message;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // APPLE .IPS (v1/v2) & COREANALYTICS NDJSON (bug_type 211) PARSER
+    // -------------------------------------------------------------------------
+    function parseIosIpsText(text, fileName, collector) {
+      collector.iosBundle.detected = true;
+      const p = collector.props;
+      const vb = collector.vitals.battery;
+      const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+      collector.totalLines += lines.length;
+      collector.previews[fileName] = lines.slice(0, 120);
+
+      let header = null;
+      try { header = JSON.parse(lines[0]); } catch (_) {}
+
+      const bugType = header && header.bug_type ? String(header.bug_type) : '';
+      if (header) {
+        if (header.os_version && !p.iosOsVersion) p.iosOsVersion = String(header.os_version);
+        if (header.build_version && !p.iosBuild) p.iosBuild = String(header.build_version);
+        if (header.product && !p.iosProduct) p.iosProduct = String(header.product);
+      }
+
+      if (bugType === '211' || text.includes('"_marker":"<metadata>"')) {
+        collector.iosBundle.analyticsCount++;
+        for (let i = 1; i < lines.length; i++) {
+          let obj = null;
+          try { obj = JSON.parse(lines[i]); } catch (_) { continue; }
+          if (!obj || typeof obj !== 'object') continue;
+
+          if (obj._marker === '<metadata>') {
+            if (obj.deviceCapacity && !p.iosCapacityGb) p.iosCapacityGb = Number(obj.deviceCapacity);
+            if (obj.dramSize && !p.iosDramGb) p.iosDramGb = Number(obj.dramSize);
+            if (obj.basebandChipset && !p.iosBaseband) p.iosBaseband = String(obj.basebandChipset);
+            if (obj.basebandFirmwareVersion && !p.iosBasebandFw) p.iosBasebandFw = String(obj.basebandFirmwareVersion);
+            if (obj.WiFiChipset && !p.iosWifiChip) p.iosWifiChip = String(obj.WiFiChipset);
+            if ((obj.servingCarrierName || obj.homeCarrierName) && !p.iosCarrier) p.iosCarrier = String(obj.servingCarrierName || obj.homeCarrierName);
+            if (obj.productSku && !p.iosSku) p.iosSku = String(obj.productSku);
+            continue;
+          }
+
+          const msg = obj.message || obj;
+          if (msg && typeof msg === 'object') {
+            if (msg.MaximumCapacityPercent != null && vb.iosMaxCapPct === null) vb.iosMaxCapPct = Number(msg.MaximumCapacityPercent);
+            if (msg.CycleCount != null && vb.iosCycles === null) vb.iosCycles = Number(msg.CycleCount);
+            if (msg.NominalChargeCapacity != null && vb.iosNomCap === null) vb.iosNomCap = Number(msg.NominalChargeCapacity);
+            if (msg.DesignCapacity != null && vb.iosDesCap === null) vb.iosDesCap = Number(msg.DesignCapacity);
+
+            if (msg.errorDomain || (msg.errorCodes && msg.errorCodes !== 0) || msg.summarizationError || msg.urgencyError) {
+              if (collector.iosBundle.analyticsErrors.length < 25) {
+                collector.iosBundle.analyticsErrors.push(`${obj.name || 'CoreAnalytics'}: ${msg.errorDomain || msg.errorCodes || msg.summarizationError}`);
+              }
+            }
+          }
+        }
+        return;
+      }
+
+      let body = null;
+      if (lines.length > 1) {
+        const rest = lines.slice(1).join('\n').trim();
+        if (rest.startsWith('{')) {
+          try { body = JSON.parse(rest); } catch (_) {}
+        }
+      }
+
+      if (body) {
+        if (body.modelCode && !p.iosProduct) p.iosProduct = String(body.modelCode);
+        if (body.osVersion && body.osVersion.train && !p.iosOsVersion) {
+          p.iosOsVersion = `${body.osVersion.train} (${body.osVersion.build || ''})`.trim();
+        }
+      }
+
+      if (bugType === '210' || /panic-full|panic-base/i.test(fileName) || (body && body.panicString)) {
+        const panicStr = (body && body.panicString) ? String(body.panicString) : text.slice(0, 600);
+        let subsystem = 'Kernel / Hardware';
+        if (/SMC|I2C|thermal|sensor|AOP/i.test(panicStr)) subsystem = 'SMC / Thermal Sensor (I2C)';
+        else if (/ANS|NAND|NVMe|apfs/i.test(panicStr)) subsystem = 'NAND Storage / ANS Controller';
+        else if (/IOMFB|DCP|display/i.test(panicStr)) subsystem = 'Display Controller (IOMFB/DCP)';
+        else if (/AGX|GPU/i.test(panicStr)) subsystem = 'Apple GPU (AGX)';
+        else if (/baseband|ICE|mav/i.test(panicStr)) subsystem = 'Cellular Baseband';
+        else if (/userspace watchdog/i.test(panicStr)) subsystem = 'Userspace Watchdog Timeout';
+        collector.iosBundle.panics.push({
+          file: fileName,
+          timestamp: header && header.timestamp ? header.timestamp : 'Unknown',
+          subsystem,
+          snippet: panicStr.split('\n').slice(0, 3).join(' | ').slice(0, 260)
+        });
+        return;
+      }
+
+      if (bugType === '298' || /jetsamevent/i.test(fileName)) {
+        const largest = (body && body.largestProcess) ? body.largestProcess :
+          ((text.match(/"largestProcess"\s*:\s*"([^"]+)"/) || [])[1] || 'Unknown Process');
+        const pagesFree = (body && body.memoryStatus && body.memoryStatus.memoryPages) ? body.memoryStatus.memoryPages.free : null;
+        collector.iosBundle.jetsam.push({
+          file: fileName,
+          timestamp: header && header.timestamp ? header.timestamp : 'Unknown',
+          largestProcess: largest,
+          pagesFree
+        });
+        return;
+      }
+
+      if (bugType === '309' || bugType === '308' || bugType === '109') {
+        const proc = (body && body.procName) || (header && header.app_name) || fileName;
+        const excType = (body && body.exception && body.exception.type) || 'Crash';
+        const excSig = (body && body.exception && body.exception.signal) || '';
+        const termReason = (body && body.termination && body.termination.indicator) || '';
+        collector.iosBundle.crashes.push({
+          file: fileName,
+          proc,
+          exception: `${excType}${excSig ? ' (' + excSig + ')' : ''}`,
+          termination: termReason
+        });
+        return;
+      }
+
+      if (['202', '142', '288', '115'].includes(bugType)) {
+        collector.iosBundle.resources.push({
+          file: fileName,
+          bugType,
+          proc: (header && header.app_name) || fileName
+        });
+        return;
+      }
+
+      if (/wifilqmmetrics/i.test(fileName)) {
+        collector.iosBundle.wifiLqmCount++;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // ANDROID & MULTI-OEM STREAMING LINE PARSER
+    // -------------------------------------------------------------------------
+    function analyzeAndroidLine(line, collector) {
+      const p = collector.props;
+      const vb = collector.vitals.battery;
+      const vs = collector.vitals.storage;
+      const ev = collector.androidEvents;
+
+      if (line.startsWith('[ro.') || line.includes('ro.product.') || line.includes('ro.build.') || line.includes('ro.miui.') || line.includes('ro.vivo.') || line.includes('ro.oplus.')) {
+        const m = line.match(/\[([^\]]+)\]:\s*\[([^\]]*)\]/) || line.match(/^([a-zA-Z0-9._-]+)=(.*)$/);
+        if (m) {
+          const k = m[1].trim(), v = m[2].trim();
+          if (k === 'ro.product.brand' && !p.brand) p.brand = v;
+          else if (k === 'ro.product.manufacturer' && !p.manufacturer) p.manufacturer = v;
+          else if (k === 'ro.product.model' && !p.model) p.model = v;
+          else if ((k === 'ro.product.marketname' || k === 'ro.vivo.market.name' || k === 'ro.vendor.oplus.market.name') && !p.marketName) p.marketName = v;
+          else if (k === 'ro.product.device' && !p.device) p.device = v;
+          else if (k === 'ro.build.version.release' && !p.androidVer) p.androidVer = v;
+          else if (k === 'ro.build.version.sdk' && !p.sdkVer) p.sdkVer = v;
+          else if (k === 'ro.build.display.id' && !p.buildId) p.buildId = v;
+          else if (k === 'ro.build.fingerprint' && !p.fingerprint) p.fingerprint = v;
+          else if (k === 'ro.build.version.security_patch' && !p.securityPatch) p.securityPatch = v;
+          else if (k === 'ro.build.version.oneui' && !p.oneUiVer) p.oneUiVer = v;
+          else if (k === 'ro.miui.ui.version.name' && !p.miuiVer) p.miuiVer = v;
+          else if (k === 'ro.mi.os.version.name' && !p.hyperOsVer) p.hyperOsVer = v;
+          else if (k === 'ro.build.version.oplusrom' && !p.colorOsVer) p.colorOsVer = v;
+          else if (k === 'ro.vivo.os.build.display.id' && !p.vivoOsVer) p.vivoOsVer = v;
+        }
+      }
+
+      if (line.startsWith('Build fingerprint:') && !p.fingerprint) {
+        p.fingerprint = line.split('Build fingerprint:')[1].trim().replace(/^'|'$/g, '');
+      }
+
+      if (line.includes('mSavedBatteryAsoc')) {
+        const m = line.match(/mSavedBatteryAsoc:\s*(\d+)/);
+        if (m) vb.samsungAsoc = Number(m[1]);
+      }
+      if (line.includes('mSavedBatteryUsage')) {
+        const m = line.match(/mSavedBatteryUsage:\s*(\d+)/);
+        if (m) vb.samsungCycles = Math.round(Number(m[1]) / 100);
+      }
+      if (line.includes('MF_05') || line.includes('MF_06') || line.includes('MF_02')) {
+        const m5 = line.match(/MF_05[:=\s]+(\d+)/); if (m5) vb.xiaomiMf05 = Number(m5[1]);
+        const m6 = line.match(/MF_06[:=\s]+(\d+)/); if (m6) vb.xiaomiMf06 = Number(m6[1]);
+        const m2 = line.match(/MF_02[:=\s]+(\d+)/); if (m2) vb.xiaomiMf02 = Number(m2[1]);
+      }
+      if (line.includes('batt_soh') || line.includes('ui_soh')) {
+        const m = line.match(/(?:batt_soh|ui_soh)[:=\s]+(\d+)/);
+        if (m && Number(m[1]) > 0 && Number(m[1]) <= 100) vb.oplusSoh = Number(m[1]);
+      }
+      if (/State of health:/i.test(line)) {
+        const m = line.match(/State of health:\s*(\d+)/i);
+        if (m) vb.androidSoh = Number(m[1]);
+      }
+      if (/Cycle count:/i.test(line)) {
+        const m = line.match(/Cycle count:\s*(\d+)/i);
+        if (m) vb.androidCycles = Number(m[1]);
+      }
+      if (/^\s*level:\s*(\d+)/i.test(line) && vb.level === null) {
+        const m = line.match(/level:\s*(\d+)/i);
+        if (m && Number(m[1]) <= 100) vb.level = Number(m[1]);
+      }
+      if (/^\s*voltage:\s*(\d+)/i.test(line) && vb.voltageMv === null) {
+        const m = line.match(/voltage:\s*(\d+)/i);
+        if (m) vb.voltageMv = Number(m[1]);
+      }
+      if (/^\s*temperature:\s*(\d+)/i.test(line) && vb.tempTenthsC === null) {
+        const m = line.match(/temperature:\s*(\d+)/i);
+        if (m) vb.tempTenthsC = Number(m[1]);
+      }
+
+      if (line.includes('Data-Free:')) {
+        const m = line.match(/Data-Free:\s*(\d+)K\s*\/\s*(\d+)K/i);
+        if (m) {
+          vs.dataTotalKb = Number(m[2]);
+          vs.dataUsedKb = Number(m[2]) - Number(m[1]);
+        }
+      }
+      if (line.includes('bDeviceLifeTimeEstA')) {
+        const m = line.match(/bDeviceLifeTimeEstA[:=\s]+0x([0-9a-fA-F]+)/);
+        if (m) vs.ufsWearA = parseInt(m[1], 16);
+      }
+
+      if (/Kernel panic - not syncing|Unable to handle kernel NULL pointer|BUG: kernel/i.test(line)) {
+        if (ev.kernelPanics.length < 15) ev.kernelPanics.push(line.trim().slice(0, 220));
+      }
+      if (/I\/O error, dev (sda|mmcblk|dm-)|EXT4-fs error|F2FS-fs.*error|ufs.*error/i.test(line)) {
+        if (ev.storageIoErrors.length < 15) ev.storageIoErrors.push(line.trim().slice(0, 220));
+      }
+      if (/PMIC.*fault|OCP|OVP|UVLO|qpnp-fg.*error/i.test(line)) {
+        if (ev.pmicFaults.length < 10) ev.pmicFaults.push(line.trim().slice(0, 220));
+      }
+      if (/lowmemorykiller|lmkd.*Kill/i.test(line)) ev.lmkKills++;
+      if (/thermal.*throttl|mi_thermald|CpTdieHot|vivo_thermal/i.test(line)) ev.thermalThrottles++;
+      if (/millet_pkg|OplusHans/i.test(line)) ev.milletFreezes++;
+      if (/Theia.*hang|theia_event/i.test(line)) ev.theiaHangs++;
+      if (/subsystem_restart.*modem|modem.*crashed/i.test(line)) ev.modemSsr++;
+      if (/FATAL EXCEPTION:|Process:\s+([a-zA-Z0-9._]+),\s*PID:/i.test(line)) {
+        const m = line.match(/Process:\s+([a-zA-Z0-9._]+)/);
+        if (m) ev.appCrashes[m[1]] = (ev.appCrashes[m[1]] || 0) + 1;
+      }
+      if (/ANR in ([a-zA-Z0-9._]+)/.test(line)) {
+        const m = line.match(/ANR in ([a-zA-Z0-9._]+)/);
+        if (m && ev.anrList.length < 25) ev.anrList.push(m[1]);
+      }
+      if (/NfcService|libnfc-nci.*error|nfc.*hal.*fail/i.test(line)) {
+        if (ev.nfcHalErrors.length < 10) ev.nfcHalErrors.push(line.trim().slice(0, 200));
+      }
+    }
+
+    async function streamScanBlob(blob, name, collector) {
+      const CHUNK_SIZE = 2 * 1024 * 1024; // 2 MB chunks for smooth UI yielding
+      const decoder = new TextDecoder('utf-8', { fatal: false });
+      let offset = 0;
+      let carry = '';
+      let lineCount = 0;
+      const preview = [];
+
+      while (offset < blob.size) {
+        const slice = blob.slice(offset, offset + CHUNK_SIZE);
+        const buf = await slice.arrayBuffer();
+        collector.bytesProcessed += buf.byteLength;
+        offset += CHUNK_SIZE;
+
+        const chunk = decoder.decode(buf, { stream: offset < blob.size });
+        const parts = (carry + chunk).split(/\r?\n/);
+        carry = parts.pop();
+        for (const line of parts) {
+          lineCount++;
+          if (preview.length < 120) preview.push(line);
+          analyzeAndroidLine(line, collector);
+        }
+        await yieldUI();
+      }
+      if (carry.length > 0) {
+        lineCount++;
+        if (preview.length < 120) preview.push(carry);
+        analyzeAndroidLine(carry, collector);
+      }
+      collector.totalLines += lineCount;
+      collector.previews[name] = preview;
+      return lineCount;
+    }
+
+    // -------------------------------------------------------------------------
+    // POSIX / USTAR / PAX TAR UNPACKER (Handles macOS/iOS Powerlog_*.tar.gz)
+    // -------------------------------------------------------------------------
+    async function processTarBuffer(tarBuf, containerName, collector) {
+      const decoder = new TextDecoder('utf-8', { fatal: false });
+      let pos = 0;
+      let nextLongName = null;
+
+      while (pos + 512 <= tarBuf.length) {
+        const header = tarBuf.subarray(pos, pos + 512);
+        let allZero = true;
+        for (let i = 0; i < 512; i++) { if (header[i] !== 0) { allZero = false; break; } }
+        if (allZero) break;
+
+        let rawName = decoder.decode(header.subarray(0, 100)).replace(/\0.*$/, '').trim();
+        const ustarPrefix = decoder.decode(header.subarray(345, 500)).replace(/\0.*$/, '').trim();
+        if (ustarPrefix && !rawName.startsWith(ustarPrefix)) {
+          rawName = `${ustarPrefix}/${rawName}`;
+        }
+        const name = nextLongName || rawName;
+        nextLongName = null;
+
+        let size = 0;
+        if (header[124] & 0x80) {
+          for (let i = 125; i < 136; i++) size = size * 256 + header[i];
+        } else {
+          const sizeOct = decoder.decode(header.subarray(124, 136)).replace(/\0.*$/, '').trim();
+          size = parseInt(sizeOct, 8) || 0;
+        }
+        const typeFlag = header[156];
+        pos += 512;
+
+        // Handle GNU LongName ('L' = 76) and PAX Extended Header ('x' = 120, 'g' = 103)
+        if (typeFlag === 76 && size > 0 && pos + size <= tarBuf.length) {
+          nextLongName = decoder.decode(tarBuf.subarray(pos, pos + size)).replace(/\0.*$/, '').trim();
+          pos += Math.ceil(size / 512) * 512;
+          continue;
+        }
+        if (typeFlag === 120 || typeFlag === 103) {
+          if (typeFlag === 120 && size > 0 && pos + size <= tarBuf.length) {
+            const paxTxt = decoder.decode(tarBuf.subarray(pos, pos + size));
+            const pm = paxTxt.match(/path=([^\n]+)/);
+            if (pm) nextLongName = pm[1].trim();
+          }
+          pos += Math.ceil(size / 512) * 512;
+          continue;
+        }
+
+        if (name && typeFlag !== 53) { // Not a directory ('5')
+          collector.totalEntries++;
+          const kind = classifyAppleFile(name);
+          if (size > 0 && pos + size <= tarBuf.length) {
+            let slice = tarBuf.subarray(pos, pos + size);
+            const lowerName = name.toLowerCase();
+            if (isNonLogBinaryEntry(name)) {
+              recordLedger(collector, `${containerName}/${name}`, size, 'TAR Binary', 'VERIFIED — Non-Log Binary', 'binary');
+            } else if (kind === 'benign') {
+              collector.iosBundle.benignCount++;
+              recordLedger(collector, `${containerName}/${name}`, size, 'Apple Telemetry', 'VERIFIED — Benign Telemetry', 'benign');
+            } else {
+              if (lowerName.endsWith('.gz') || (slice.length >= 2 && slice[0] === 0x1F && slice[1] === 0x8B)) {
+                try {
+                  slice = await gunzipBytes(slice);
+                  collector.bytesProcessed += slice.byteLength;
+                } catch (_) {}
+              }
+
+              if (isSqliteBytes(slice) || /\.(?:plsql|epsql|cesql|xcsql|sqlite|db)(?:\.gz)?$/i.test(lowerName)) {
+                const sqlStatus = await parseApplePowerlogSqlite(slice, name, collector);
+                recordLedger(collector, `${containerName}/${name}`, size, 'Apple Powerlog SQLite', sqlStatus, sqlStatus.startsWith('ERROR') ? 'error' : 'full');
+              } else {
+                const txt = decoder.decode(slice);
+                if (kind || isAppleIpsContent(txt.slice(0, 1024))) {
+                  parseIosIpsText(txt, name, collector);
+                  recordLedger(collector, `${containerName}/${name}`, size, 'TAR Apple IPS', 'VERIFIED — Full Parse', 'full');
+                } else {
+                  const linesRead = await streamScanBlob(new Blob([slice]), name, collector);
+                  recordLedger(collector, `${containerName}/${name}`, size, 'TAR Text Log', `VERIFIED — ${linesRead.toLocaleString()} lines`, 'full');
+                }
+              }
+            }
+          } else {
+            recordLedger(collector, `${containerName}/${name}`, size, 'TAR Entry', 'VERIFIED — Empty File (0B)', 'full');
+          }
+          await yieldUI();
+        }
+        pos += Math.ceil(size / 512) * 512;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // RAR4 & RAR5 BINARY MANIFEST AUDITOR
+    // -------------------------------------------------------------------------
+    function auditRarManifest(u8, containerName, collector) {
+      collector.archiveType = 'RAR Archive (Manifest Audit)';
+      collector.iosBundle.detected = true;
+      const text = new TextDecoder('latin1').decode(u8);
+      const matches = text.match(/[A-Za-z0-9._/-]+\.(?:ips(?:\.ca\.synced|\.synced)?|tar\.gz|plsql|txt|log)/gi) || [];
+      const unique = Array.from(new Set(matches));
+      collector.iosBundle.rarEntries = unique.length;
+
+      for (const entry of unique) {
+        collector.totalEntries++;
+        const kind = classifyAppleFile(entry);
+        if (kind === 'benign') {
+          collector.iosBundle.benignCount++;
+          recordLedger(collector, `${containerName}/${entry}`, 0, 'RAR Manifest', 'VERIFIED — Benign Telemetry', 'benign');
+        } else if (kind === 'jetsam') {
+          collector.iosBundle.jetsam.push({ file: entry, timestamp: 'In RAR', largestProcess: 'Extract .rar to inspect' });
+          recordLedger(collector, `${containerName}/${entry}`, 0, 'RAR Manifest', 'HEADER ONLY — Extract to Read', 'header');
+        } else if (kind === 'panic') {
+          collector.iosBundle.panics.push({ file: entry, timestamp: 'In RAR', subsystem: 'Extract .rar to inspect', snippet: 'Compressed inside RAR' });
+          recordLedger(collector, `${containerName}/${entry}`, 0, 'RAR Manifest', 'HEADER ONLY — Extract to Read', 'header');
+        } else {
+          if (kind === 'powerlog') collector.iosBundle.powerlogCount++;
+          if (kind === 'wifi') collector.iosBundle.wifiLqmCount++;
+          if (kind === 'analytics') collector.iosBundle.analyticsCount++;
+          recordLedger(collector, `${containerName}/${entry}`, 0, 'RAR Manifest', 'HEADER ONLY — Extract to Read', 'header');
+        }
+      }
+      appendTerminal(`[rar] Audited ${unique.length} file headers inside "${containerName}".`, 'text-amber-300');
+    }
+
+    // -------------------------------------------------------------------------
+    // RECURSIVE ZIP PROCESSOR
+    // -------------------------------------------------------------------------
+    async function processZipBuffer(arrayBuffer, containerName, collector, scanId, depth = 0) {
+      if (typeof window.JSZip === 'undefined') {
+        throw new Error('JSZip library failed to load from CDN.');
+      }
+      const zip = await window.JSZip.loadAsync(arrayBuffer);
+      const entries = Object.values(zip.files).filter(f => !f.dir);
+      appendTerminal(`[zip] Opened "${containerName}" — ${entries.length} files discovered.`, 'text-sky-300');
+      await yieldUI();
+
+      let processed = 0;
+      for (const entry of entries) {
+        if (scanId !== activeScanId) return;
+        processed++;
+        collector.totalEntries++;
+        const name = entry.name;
+        const lower = name.toLowerCase();
+        const size = (entry._data && entry._data.uncompressedSize) || 0;
+
+        if (depth === 0 && (processed % 4 === 0 || processed === entries.length)) {
+          const pct = Math.min(95, Math.round((processed / Math.max(1, entries.length)) * 90) + 5);
+          updateProgress(pct, `Scanning (${processed}/${entries.length}): ${name.split('/').pop()}`);
+          await yieldUI();
+        }
+
+        if (isNonLogBinaryEntry(name)) {
+          recordLedger(collector, name, size, 'ZIP Binary', 'VERIFIED — Non-Log Binary', 'binary');
+          continue;
+        }
+
+        const appleKind = classifyAppleFile(name);
+        if (appleKind === 'benign') {
+          collector.iosBundle.detected = true;
+          collector.iosBundle.benignCount++;
+          recordLedger(collector, name, size, 'Apple Telemetry', 'VERIFIED — Benign Telemetry', 'benign');
+          continue;
+        }
+
+        if (lower.endsWith('.zip') && depth < 2) {
+          const buf = await entry.async('arraybuffer');
+          recordLedger(collector, name, size || buf.byteLength, 'Nested ZIP', 'VERIFIED — Unpacked Recursively', 'full');
+          await processZipBuffer(buf, name, collector, scanId, depth + 1);
+          continue;
+        }
+
+        if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) {
+          appendTerminal(`[zip] Extracting nested TAR.GZ "${name}"...`, 'text-indigo-300');
+          await yieldUI();
+          const gzU8 = await entry.async('uint8array');
+          try {
+            const tarBuf = await gunzipBytes(gzU8);
+            collector.bytesProcessed += tarBuf.byteLength;
+            recordLedger(collector, name, size || gzU8.byteLength, 'Nested TAR.GZ', 'VERIFIED — Extracted', 'full');
+            await processTarBuffer(tarBuf, name, collector);
+          } catch (err) {
+            appendTerminal(`[tar.gz] Failed to extract "${name}": ${err.message}`, 'text-rose-400');
+            recordLedger(collector, name, size, 'Nested TAR.GZ', 'ERROR — ' + err.message, 'error');
+          }
+          continue;
+        }
+
+        if (/\.(?:plsql|epsql|cesql|xcsql|sqlite|db)$/i.test(lower)) {
+          const u8 = await entry.async('uint8array');
+          collector.bytesProcessed += u8.byteLength;
+          const sqlStatus = await parseApplePowerlogSqlite(u8, name, collector);
+          recordLedger(collector, name, size || u8.byteLength, 'Apple Powerlog SQLite', sqlStatus, sqlStatus.startsWith('ERROR') ? 'error' : 'full');
+          continue;
+        }
+
+        if (lower.endsWith('.gz')) {
+          try {
+            const gzU8 = await entry.async('uint8array');
+            const u8 = await gunzipBytes(gzU8);
+            collector.bytesProcessed += u8.byteLength;
+            if (isSqliteBytes(u8)) {
+              const sqlStatus = await parseApplePowerlogSqlite(u8, name, collector);
+              recordLedger(collector, name, size, 'GZIP SQLite', sqlStatus, sqlStatus.startsWith('ERROR') ? 'error' : 'full');
+            } else {
+              const linesRead = await streamScanBlob(new Blob([u8]), name, collector);
+              recordLedger(collector, name, size, 'GZIP Text', `VERIFIED — ${linesRead.toLocaleString()} lines`, 'full');
+            }
+          } catch (err) {
+            recordLedger(collector, name, size, 'GZIP', 'ERROR — ' + err.message, 'error');
+          }
+          continue;
+        }
+
+        if (appleKind) {
+          const txt = await entry.async('string');
+          collector.bytesProcessed += txt.length;
+          parseIosIpsText(txt, name, collector);
+          recordLedger(collector, name, size || txt.length, 'Apple IPS', 'VERIFIED — Full Parse', 'full');
+          continue;
+        }
+
+        const u8 = await entry.async('uint8array');
+        if (isSqliteBytes(u8)) {
+          const sqlStatus = await parseApplePowerlogSqlite(u8, name, collector);
+          recordLedger(collector, name, size || u8.byteLength, 'SQLite DB', sqlStatus, sqlStatus.startsWith('ERROR') ? 'error' : 'full');
+        } else {
+          const headStr = new TextDecoder('utf-8', { fatal: false }).decode(u8.subarray(0, 1024));
+          if (isAppleIpsContent(headStr)) {
+            const fullTxt = new TextDecoder('utf-8', { fatal: false }).decode(u8);
+            collector.bytesProcessed += u8.byteLength;
+            parseIosIpsText(fullTxt, name, collector);
+            recordLedger(collector, name, size || u8.byteLength, 'Apple IPS (Sniffed)', 'VERIFIED — Full Parse', 'full');
+          } else {
+            const linesRead = await streamScanBlob(new Blob([u8]), name, collector);
+            recordLedger(collector, name, size || u8.byteLength, 'Text Stream', `VERIFIED — ${linesRead.toLocaleString()} lines`, 'full');
+          }
+        }
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // REPORT SYNTHESIZER
+    // -------------------------------------------------------------------------
+    function synthesizeReport(collector) {
+      const p = collector.props;
+      const vb = collector.vitals.battery;
+      const vs = collector.vitals.storage;
+      const ios = collector.iosBundle;
+      const ev = collector.androidEvents;
+
+      if (p.fingerprint && (!p.brand || !p.device || !p.androidVer)) {
+        const m = p.fingerprint.match(/^([^/]+)\/([^/]+)\/([^:]+):([^/]+)\/([^/]+)/);
+        if (m) {
+          if (!p.brand) p.brand = m[1];
+          if (!p.device) p.device = m[3];
+          if (!p.androidVer) p.androidVer = m[4];
+          if (!p.buildId) p.buildId = m[5];
+        }
+      }
+
+      const isApple = ios.detected && !p.brand && !p.androidVer;
+      let oem = isApple ? 'Apple' : (p.brand || p.manufacturer || 'Android / Generic');
+      oem = oem.charAt(0).toUpperCase() + oem.slice(1);
+
+      let deviceTitle = 'Unknown Device';
+      let deviceSub = '';
+      if (isApple) {
+        const mapped = p.iosProduct ? (APPLE_MODELS[p.iosProduct] || p.iosProduct) : null;
+        deviceTitle = mapped ? (APPLE_MODELS[p.iosProduct] ? `${mapped} (${p.iosProduct})` : mapped) : 'Apple iOS Device';
+        deviceSub = [p.iosOsVersion || (p.iosBuild ? `Build ${p.iosBuild}` : 'iOS Diagnostics'), p.iosSku ? `SKU ${p.iosSku}` : null].filter(Boolean).join(' • ');
+      } else {
+        deviceTitle = [oem, p.marketName || p.model || p.device || 'Device'].join(' ');
+        let osStr = p.androidVer ? `Android ${p.androidVer}` : 'Android';
+        if (p.oneUiVer) {
+          const num = parseInt(p.oneUiVer, 10);
+          if (!isNaN(num) && num >= 10000) osStr += ` • One UI ${(Math.floor(num / 10000))}.${Math.floor((num % 10000) / 100)}`;
+        } else if (p.hyperOsVer) osStr += ` • HyperOS ${p.hyperOsVer}`;
+        else if (p.miuiVer) osStr += ` • MIUI ${p.miuiVer}`;
+        else if (p.colorOsVer) osStr += ` • ColorOS ${p.colorOsVer}`;
+        else if (p.vivoOsVer) osStr += ` • ${p.vivoOsVer}`;
+        deviceSub = [osStr, p.buildId, p.securityPatch ? `Patch ${p.securityPatch}` : null].filter(Boolean).join(' • ');
+      }
+
+      let healthPct = null, sourceField = 'Not Present', capDisplay = '--', cyclesDisplay = '--';
+      if (vb.iosMaxCapPct !== null || (vb.iosNomCap && vb.iosDesCap)) {
+        healthPct = vb.iosMaxCapPct !== null ? vb.iosMaxCapPct : Math.min(100, Math.round((vb.iosNomCap / vb.iosDesCap) * 100));
+        sourceField = (vb.iosNomCap && vb.iosDesCap) ? 'iOS Powerlog (.PLSQL)' : 'iOS CoreAnalytics';
+        capDisplay = (vb.iosNomCap && vb.iosDesCap) ? `${vb.iosNomCap} / ${vb.iosDesCap} mAh` : 'iOS Fuel Gauge';
+        cyclesDisplay = vb.iosCycles !== null ? `${vb.iosCycles} cycles` : 'N/A';
+      } else if (vb.samsungAsoc !== null) {
+        healthPct = vb.samsungAsoc;
+        sourceField = 'Samsung mSavedBatteryAsoc';
+        cyclesDisplay = vb.samsungCycles !== null ? `${vb.samsungCycles} cycles` : 'N/A';
+      } else if (vb.xiaomiMf05 && vb.xiaomiMf06) {
+        healthPct = Math.min(100, Math.round((vb.xiaomiMf05 / vb.xiaomiMf06) * 100));
+        sourceField = 'Xiaomi MF_05/MF_06';
+        capDisplay = `${vb.xiaomiMf05} / ${vb.xiaomiMf06} mAh`;
+        cyclesDisplay = vb.xiaomiMf02 !== null ? `${vb.xiaomiMf02} cycles` : 'N/A';
+      } else if (vb.oplusSoh !== null) {
+        healthPct = vb.oplusSoh;
+        sourceField = 'OPLUS batt_soh';
+      } else if (vb.androidSoh !== null) {
+        healthPct = vb.androidSoh;
+        sourceField = 'Android 14+ SoH';
+        cyclesDisplay = vb.androidCycles !== null ? `${vb.androidCycles} cycles` : 'N/A';
+      }
+
+      const findings = [];
+      const addFinding = (severity, category, title, detail, advice) => {
+        findings.push({ severity, category, title, detail, advice });
+      };
+
+      if (ios.panics.length > 0) {
+        addFinding('critical', 'iOS Kernel Panic', `${ios.panics.length} Kernel Panic Log(s) Detected`,
+          ios.panics.map(x => `${x.file} [${x.subsystem}]: ${x.snippet}`).join('\n'),
+          'Hardware or kernel-level panic. If the subsystem points to SMC/I2C, NAND, or GPU repeatedly, run Apple Diagnostics or check flex cables / logic board.');
+      }
+      if (ios.crashes.length > 0) {
+        addFinding('warning', 'iOS App / Daemon Crash', `${ios.crashes.length} Crash Log(s) (bug_type 309)`,
+          ios.crashes.slice(0, 5).map(c => `${c.proc} — ${c.exception}${c.termination ? ' [' + c.termination + ']' : ''}`).join('\n'),
+          'Update affected apps or iOS. Repeated system daemon crashes may indicate corrupted app data or an iOS bug.');
+      }
+      if (ios.jetsam.length > 0) {
+        const procs = ios.jetsam.map(j => `${j.largestProcess} (${j.file})`).join(', ');
+        addFinding(ios.jetsam.length >= 5 ? 'warning' : 'info', 'iOS Memory Pressure', `${ios.jetsam.length} JetsamEvent Memory Kill(s)`,
+          `Largest process at kill time: ${procs}`,
+          'Occasional Jetsam kills are normal iOS RAM management. Frequent kills of foreground apps indicate memory leaks or low available RAM.');
+      }
+      if (ios.analyticsErrors.length > 0) {
+        addFinding('info', 'CoreAnalytics Telemetry', `${ios.analyticsErrors.length} Non-Fatal Telemetry Error Record(s)`,
+          ios.analyticsErrors.slice(0, 6).join('\n'),
+          'Logged by Apple CoreAnalytics subsystems; generally benign unless paired with visible app failures.');
+      }
+
+      if (ev.kernelPanics.length > 0) {
+        addFinding('critical', 'Kernel Stability', `${ev.kernelPanics.length} Kernel Panic / Crash Signature(s)`,
+          ev.kernelPanics.slice(0, 4).join('\n'),
+          'Indicates severe kernel/driver fault or hardware instability. Check for pending firmware updates or hardware defects.');
+      }
+      if (ev.storageIoErrors.length > 0) {
+        addFinding('critical', 'Storage Health', `${ev.storageIoErrors.length} Storage I/O or Filesystem Error(s)`,
+          ev.storageIoErrors.slice(0, 4).join('\n'),
+          'Back up data immediately. Repeated UFS/eMMC I/O errors indicate failing flash memory.');
+      }
+      if (ev.pmicFaults.length > 0) {
+        addFinding('critical', 'Power / PMIC', `${ev.pmicFaults.length} PMIC Power Fault(s)`,
+          ev.pmicFaults.slice(0, 3).join('\n'),
+          'Inspect charging cable, battery connector, and PMIC health.');
+      }
+      if (ev.modemSsr > 0) {
+        addFinding('warning', 'Cellular Modem', `${ev.modemSsr} Modem Subsystem Restart(s) (SSR)`,
+          'Cellular baseband restarted due to firmware exception or RF fault.',
+          'Update carrier settings / OS firmware or test with a different SIM.');
+      }
+      if (ev.lmkKills > 20) {
+        addFinding('warning', 'Memory Pressure', `${ev.lmkKills} LowMemoryKiller (LMK) Terminations`,
+          'Heavy background process killing detected due to RAM pressure.',
+          'Reduce background heavy apps or disable aggressive RAM-hungry overlays.');
+      }
+      if (ev.thermalThrottles > 15) {
+        addFinding('warning', 'Thermal Management', `${ev.thermalThrottles} Thermal Throttling Events`,
+          'Device triggered thermal mitigation (CPU/GPU/charging throttling).',
+          'Avoid gaming while fast-charging and check for runaway background processes.');
+      }
+
+      const topCrashes = Object.entries(ev.appCrashes).sort((a, b) => b[1] - a[1]);
+      if (topCrashes.length > 0) {
+        const [topPkg, topCnt] = topCrashes[0];
+        addFinding(topCnt >= 5 ? 'warning' : 'info', 'Application Crashes', `Top Crashing Package: ${topPkg} (${topCnt}x)`,
+          topCrashes.slice(0, 5).map(([k, v]) => `${k}: ${v} crash(es)`).join('\n'),
+          'Clear cache/storage for the crashing app or update it from the Play Store.');
+      }
+      if (ev.anrList.length > 0) {
+        addFinding('warning', 'UI Responsiveness', `${ev.anrList.length} Application Not Responding (ANR) Event(s)`,
+          `Affected packages: ${Array.from(new Set(ev.anrList)).slice(0, 6).join(', ')}`,
+          'Main-thread freezes caused by heavy I/O, low memory, or buggy app code.');
+      }
+
+      if (healthPct !== null && healthPct < 80) {
+        addFinding('warning', 'Battery Degradation', `Battery Health Below 80% (${healthPct}%)`,
+          `Source: ${sourceField} | Capacity: ${capDisplay} | Cycles: ${cyclesDisplay}`,
+          'Battery is chemically degraded and may cause reduced runtime or unexpected shutdowns under peak load. Replacement recommended.');
+      }
+
+      if (findings.length === 0) {
+        addFinding('healthy', 'Overall Health', 'No Critical Hardware or System Faults Detected',
+          `Audited ${collector.ledger.length} file(s) and ${collector.totalLines.toLocaleString()} diagnostic lines with zero kernel panics, zero storage I/O faults, and zero fatal crash loops.`,
+          'Device diagnostic logs look clean and healthy.');
+      }
+
+      const criticalCount = findings.filter(f => f.severity === 'critical').length;
+      const warningCount = findings.filter(f => f.severity === 'warning').length;
+
+      return {
+        oem,
+        isApple,
+        archiveType: collector.archiveType,
+        deviceTitle,
+        deviceSub,
+        criticalCount,
+        warningCount,
+        totalFiles: collector.ledger.length,
+        totalLines: collector.totalLines,
+        battery: {
+          healthPct, sourceField, capDisplay, cyclesDisplay,
+          level: vb.level,
+          voltageMv: vb.voltageMv,
+          tempC: vb.tempTenthsC !== null ? (vb.tempTenthsC / 10).toFixed(1) : null
+        },
+        storage: {
+          iosCapacityGb: p.iosCapacityGb,
+          iosDramGb: p.iosDramGb,
+          dataUsedGb: vs.dataUsedKb ? (vs.dataUsedKb / 1048576).toFixed(1) : null,
+          dataTotalGb: vs.dataTotalKb ? (vs.dataTotalKb / 1048576).toFixed(1) : null,
+          ufsWearA: vs.ufsWearA
+        },
+        stability: {
+          panics: isApple ? ios.panics.length : ev.kernelPanics.length,
+          crashes: isApple ? ios.crashes.length : Object.values(ev.appCrashes).reduce((a, b) => a + b, 0),
+          memoryKills: isApple ? ios.jetsam.length : ev.lmkKills,
+          benignTelemetry: ios.benignCount
+        },
+        radio: {
+          carrier: p.iosCarrier || '--',
+          baseband: p.iosBaseband ? `${p.iosBaseband} (FW ${p.iosBasebandFw || '?'})` : (ev.modemSsr ? `${ev.modemSsr} SSRs` : 'Standard'),
+          wifi: p.iosWifiChip ? `Broadcom/Apple ${p.iosWifiChip}` : (ios.wifiLqmCount ? `${ios.wifiLqmCount} WiFi LQM logs` : '--')
+        },
+        findings,
+        ledger: collector.ledger,
+        previews: collector.previews
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // MAIN SCAN CONTROLLER (Runs directly in-browser with smooth async yields)
+    // -------------------------------------------------------------------------
+    async function startScan(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+
+      const scanId = ++activeScanId;
+      $('upload-section').classList.add('hidden');
+      $('report-section').classList.add('hidden');
+      $('progress-section').classList.remove('hidden');
+      $('terminal-log').innerHTML = '';
+      updateProgress(5, `Reading ${files.length} uploaded file(s)...`);
+      $('progress-title').textContent = `Analyzing ${files.length === 1 ? files[0].name : files.length + ' Diagnostic Files'}...`;
+
+      appendTerminal(`[init] Queued ${files.length} file(s) for forensic analysis.`, 'text-sky-400');
+      await yieldUI();
+
+      const totalBytes = files.reduce((total, file) => total + file.size, 0);
+      if (processingMode === 'auto' && totalBytes <= 4 * 1024 * 1024) {
+        try {
+          appendTerminal('[api] Sending this small bundle to the same-origin Node.js analyzer.', 'text-indigo-300');
+          updateProgress(15, 'Uploading diagnostic bundle to the same-origin analyzer...');
+          const form = new FormData();
+          for (const file of files) form.append('files', file, file.name);
+          const response = await fetch('/api/analyze', { method: 'POST', body: form });
+          const payload = await response.json();
+          if (!response.ok || !payload.report) throw new Error(payload.error || `Server analysis returned ${response.status}.`);
+          if (scanId !== activeScanId) return;
+          currentReport = payload.report;
+          appendTerminal(`[api] Server analysis completed for ${payload.filesReceived} file(s).`, 'text-emerald-300');
+          renderReport(currentReport);
+          showToast(`Analysis complete — ${currentReport.totalFiles} file(s) audited by Node.js.`, 'success');
+          return;
+        } catch (err) {
+          if (scanId !== activeScanId) return;
+          appendTerminal(`[api] ${err.message || String(err)} Falling back to local processing.`, 'text-amber-300');
+          updateProgress(20, 'Switching to local browser analysis...');
+          await yieldUI();
+        }
+      } else if (processingMode === 'auto') {
+        appendTerminal('[local] Bundle exceeds the 4 MiB API limit; keeping all processing in this browser.', 'text-emerald-300');
+      } else {
+        appendTerminal('[local] Local mode selected; files remain in this browser.', 'text-emerald-300');
+      }
+
+      const collector = createCollector();
+
+      try {
+        for (let i = 0; i < files.length; i++) {
+          if (scanId !== activeScanId) return;
+          const file = files[i];
+          const lower = file.name.toLowerCase();
+          const headBuf = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+          const headStr = new TextDecoder('utf-8', { fatal: false }).decode(headBuf);
+
+          const isZipSig = headBuf.length >= 4 && headBuf[0] === 0x50 && headBuf[1] === 0x4B && headBuf[2] === 0x03 && headBuf[3] === 0x04;
+          const isGzSig = headBuf.length >= 2 && headBuf[0] === 0x1F && headBuf[1] === 0x8B;
+          const isRarSig = headBuf.length >= 4 && headBuf[0] === 0x52 && headBuf[1] === 0x61 && headBuf[2] === 0x72 && headBuf[3] === 0x21;
+          const isIosByExt = /\.(ips|ips\.synced|ips\.ca\.synced|panic)$/i.test(lower);
+          const isIosByContent = isAppleIpsContent(headStr);
+
+          if (isZipSig || lower.endsWith('.zip')) {
+            collector.archiveType = 'ZIP Archive';
+            const buf = await file.arrayBuffer();
+            await processZipBuffer(buf, file.name, collector, scanId, 0);
+          } else if (isRarSig || lower.endsWith('.rar')) {
+            const u8 = new Uint8Array(await file.arrayBuffer());
+            auditRarManifest(u8, file.name, collector);
+          } else if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) {
+            collector.archiveType = 'TAR.GZ Archive';
+            appendTerminal(`[tar.gz] Decompressing "${file.name}"...`, 'text-indigo-300');
+            await yieldUI();
+            const gzU8 = new Uint8Array(await file.arrayBuffer());
+            const tarBuf = await gunzipBytes(gzU8);
+            collector.bytesProcessed += tarBuf.byteLength;
+            await processTarBuffer(tarBuf, file.name, collector);
+          } else if (isSqliteBytes(headBuf) || /\.(?:plsql|epsql|cesql|sqlite)$/i.test(lower)) {
+            collector.archiveType = 'Apple Powerlog SQLite (.PLSQL)';
+            collector.totalEntries++;
+            const u8 = new Uint8Array(await file.arrayBuffer());
+            collector.bytesProcessed += u8.byteLength;
+            const sqlStatus = await parseApplePowerlogSqlite(u8, file.name, collector);
+            recordLedger(collector, file.name, file.size, 'Apple Powerlog SQLite', sqlStatus, sqlStatus.startsWith('ERROR') ? 'error' : 'full');
+          } else if (isGzSig || lower.endsWith('.gz')) {
+            collector.archiveType = 'GZIP Compressed File';
+            collector.totalEntries++;
+            const gzU8 = new Uint8Array(await file.arrayBuffer());
+            const decompBuf = await gunzipBytes(gzU8);
+            collector.bytesProcessed += decompBuf.byteLength;
+            if (isSqliteBytes(decompBuf)) {
+              const sqlStatus = await parseApplePowerlogSqlite(decompBuf, file.name, collector);
+              recordLedger(collector, file.name, file.size, 'GZIP Powerlog SQLite', sqlStatus, sqlStatus.startsWith('ERROR') ? 'error' : 'full');
+            } else {
+              const linesRead = await streamScanBlob(new Blob([decompBuf]), file.name, collector);
+              recordLedger(collector, file.name, file.size, 'GZIP Stream', `VERIFIED — ${linesRead.toLocaleString()} lines`, 'full');
+            }
+          } else if (isIosByExt || isIosByContent) {
+            collector.archiveType = 'Apple IPS / CoreAnalytics';
+            collector.totalEntries++;
+            const txt = await file.text();
+            collector.bytesProcessed += txt.length;
+            parseIosIpsText(txt, file.name, collector);
+            recordLedger(collector, file.name, file.size, 'Apple IPS', 'VERIFIED — Full Parse', 'full');
+          } else {
+            collector.archiveType = 'Plain Text Diagnostic Log';
+            collector.totalEntries++;
+            const linesRead = await streamScanBlob(file, file.name, collector);
+            recordLedger(collector, file.name, file.size, 'Text Stream', `VERIFIED — ${linesRead.toLocaleString()} lines`, 'full');
+          }
+        }
+
+        if (scanId !== activeScanId) return;
+        updateProgress(98, 'Synthesizing forensic report...');
+        await yieldUI();
+        currentReport = synthesizeReport(collector);
+        renderReport(currentReport);
+        showToast(`Analysis complete — ${currentReport.totalFiles} file(s) verified.`, 'success');
+      } catch (err) {
+        appendTerminal(`[error] ${err.message || String(err)}`, 'text-rose-400');
+        showToast(`Scan failed: ${err.message || String(err)}`, 'error');
+        $('btn-new-scan').classList.remove('hidden');
+      }
+    }
+
+    function renderReport(r) {
+      $('progress-section').classList.add('hidden');
+      $('report-section').classList.remove('hidden');
+      $('btn-new-scan').classList.remove('hidden');
+      $('btn-export-md').classList.remove('hidden');
+      $('btn-print').classList.remove('hidden');
+
+      // Top Audit Badge
+      const verifiedCnt = r.ledger.filter(x => x.category !== 'error').length;
+      $('nav-audit-badge').classList.remove('hidden');
+      $('nav-audit-text').textContent = `${verifiedCnt}/${r.totalFiles} Verified`;
+
+      // Summary Banner
+      $('rep-oem-badge').textContent = r.oem;
+      $('rep-archive-type').textContent = r.archiveType;
+      $('rep-device-title').textContent = r.deviceTitle;
+      $('rep-device-sub').textContent = r.deviceSub || 'Forensic Diagnostic Bundle';
+
+      const hb = $('rep-health-badge');
+      if (r.criticalCount > 0) {
+        hb.textContent = 'CRITICAL FAULTS';
+        hb.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30';
+      } else if (r.warningCount > 0) {
+        hb.textContent = 'WARNINGS FOUND';
+        hb.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+      } else {
+        hb.textContent = 'HEALTHY';
+        hb.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      }
+
+      $('stat-critical').textContent = r.criticalCount;
+      $('stat-warnings').textContent = r.warningCount;
+      $('stat-files').textContent = r.totalFiles;
+
+      // Battery Card
+      const b = r.battery;
+      $('vital-batt-src').textContent = b.sourceField;
+      $('vital-batt-pct').textContent = b.healthPct !== null ? `${b.healthPct}%` : 'N/A';
+      $('vital-batt-cycles').textContent = b.cyclesDisplay;
+      const barPct = b.healthPct !== null ? Math.max(0, Math.min(100, b.healthPct)) : 0;
+      $('vital-batt-bar').style.width = `${barPct}%`;
+      $('vital-batt-bar').className = `h-full transition-all ${barPct >= 85 ? 'bg-emerald-500' : (barPct >= 75 ? 'bg-amber-500' : 'bg-rose-500')}`;
+      const battLines = [];
+      if (b.capDisplay && b.capDisplay !== '--') battLines.push(`Cap: ${b.capDisplay}`);
+      if (b.level !== null) battLines.push(`Charge Level: ${b.level}%`);
+      if (b.voltageMv !== null) battLines.push(`Voltage: ${(b.voltageMv / 1000).toFixed(2)} V (${b.voltageMv} mV)`);
+      if (b.tempC !== null) battLines.push(`Temp: ${b.tempC} °C`);
+      $('vital-batt-detail').innerHTML = battLines.length ? battLines.map(x => `<div>${escapeHtml(x)}</div>`).join('') : '<div>No battery metrics in this file</div>';
+
+      // Storage & RAM Card
+      const s = r.storage;
+      if (s.iosCapacityGb) {
+        $('vital-storage-main').textContent = `${s.iosCapacityGb} GB`;
+        $('vital-storage-detail').innerHTML = `<div>DRAM: ${s.iosDramGb ? s.iosDramGb + ' GB' : 'N/A'}</div><div>Platform: Apple Flash</div>`;
+      } else if (s.dataTotalGb) {
+        $('vital-storage-main').textContent = `${s.dataUsedGb} / ${s.dataTotalGb} GB`;
+        $('vital-storage-detail').innerHTML = `<div>/data partition usage</div><div>UFS Wear A: ${s.ufsWearA !== null ? (s.ufsWearA * 10) + '%' : 'N/A'}</div>`;
+      } else {
+        $('vital-storage-main').textContent = 'Not Logged';
+        $('vital-storage-detail').innerHTML = `<div>Lines Scanned: ${r.totalLines.toLocaleString()}</div>`;
+      }
+
+      // Stability Card
+      const st = r.stability;
+      $('vital-stab-main').textContent = `${st.panics} Panic${st.panics === 1 ? '' : 's'}`;
+      $('vital-stab-detail').innerHTML = `
+        <div>App/Daemon Crashes: ${st.crashes}</div>
+        <div>Memory Kills (Jetsam/LMK): ${st.memoryKills}</div>
+        ${st.benignTelemetry ? `<div>Benign Apple Telemetry: ${st.benignTelemetry}</div>` : ''}
+      `;
+
+      // Radio Card
+      $('vital-radio-main').textContent = r.radio.carrier !== '--' ? r.radio.carrier : r.oem;
+      $('vital-radio-detail').innerHTML = `
+        <div>Baseband: ${escapeHtml(r.radio.baseband)}</div>
+        <div>Wi-Fi: ${escapeHtml(r.radio.wifi)}</div>
+      `;
+
+      // Findings List
+      $('findings-count').textContent = `${r.findings.length} finding${r.findings.length === 1 ? '' : 's'}`;
+      const sevStyles = {
+        critical: 'border-rose-500/40 bg-rose-950/25',
+        warning: 'border-amber-500/40 bg-amber-950/25',
+        info: 'border-sky-500/30 bg-sky-950/20',
+        healthy: 'border-emerald-500/35 bg-emerald-950/20'
+      };
+      const badgeStyles = {
+        critical: 'bg-rose-500/20 text-rose-300',
+        warning: 'bg-amber-500/20 text-amber-300',
+        info: 'bg-sky-500/20 text-sky-300',
+        healthy: 'bg-emerald-500/20 text-emerald-300'
+      };
+
+      $('findings-list').innerHTML = r.findings.map(f => `
+        <div class="rounded-xl border p-4 space-y-2 ${sevStyles[f.severity] || sevStyles.info}">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${badgeStyles[f.severity] || badgeStyles.info}">${escapeHtml(f.severity)}</span>
+              <span class="text-xs font-mono text-slate-400">${escapeHtml(f.category)}</span>
+            </div>
+          </div>
+          <h4 class="text-sm font-bold text-white">${escapeHtml(f.title)}</h4>
+          <pre class="text-xs font-mono text-slate-300 bg-slate-950/60 border border-slate-800/80 rounded-lg p-3 whitespace-pre-wrap overflow-x-auto">${escapeHtml(f.detail)}</pre>
+          <p class="text-xs text-slate-400"><strong class="text-slate-200">Recommendation:</strong> ${escapeHtml(f.advice)}</p>
+        </div>
+      `).join('');
+
+      // Audit Ledger Table
+      $('audit-summary-line').textContent = `${verifiedCnt} of ${r.totalFiles} files verified (${Math.round((verifiedCnt / Math.max(1, r.totalFiles)) * 100)}% coverage).`;
+      renderAuditTable(r.ledger);
+
+      // Raw Artifact Explorer
+      setupRawExplorer(r.previews);
+    }
+
+    function renderAuditTable(rows) {
+      const catColor = {
+        full: 'text-emerald-400',
+        benign: 'text-sky-400',
+        binary: 'text-slate-400',
+        header: 'text-amber-400',
+        error: 'text-rose-400'
+      };
+      $('audit-table-body').innerHTML = rows.map(row => `
+        <tr class="hover:bg-slate-800/40">
+          <td class="py-2 px-3 text-slate-200 break-all">${escapeHtml(row.path)}</td>
+          <td class="py-2 px-3 text-slate-400 whitespace-nowrap">${formatBytes(row.size)}</td>
+          <td class="py-2 px-3 text-slate-300 whitespace-nowrap">${escapeHtml(row.parser)}</td>
+          <td class="py-2 px-3 whitespace-nowrap font-semibold ${catColor[row.category] || 'text-slate-300'}">${escapeHtml(row.status)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function setupRawExplorer(previews) {
+      const sel = $('raw-partition-select');
+      const keys = Object.keys(previews || {});
+      sel.innerHTML = keys.length
+        ? keys.map(k => `<option value="${escapeHtml(k)}">${escapeHtml(k)} (${previews[k].length} lines)</option>`).join('')
+        : '<option value="">No text artifacts extracted</option>';
+      renderRawLog();
+    }
+
+    function renderRawLog() {
+      if (!currentReport) return;
+      const key = $('raw-partition-select').value;
+      const q = $('raw-search').value.trim().toLowerCase();
+      const lines = (currentReport.previews && currentReport.previews[key]) || [];
+      const filtered = q ? lines.filter(l => l.toLowerCase().includes(q)) : lines;
+      $('raw-log-output').textContent = filtered.length ? filtered.join('\n') : '(No matching lines)';
+    }
+
+    function exportMarkdown() {
+      if (!currentReport) return;
+      const r = currentReport;
+      const md = [
+        `# BugReport Decoder — Forensic Report`,
+        `- **Device:** ${r.deviceTitle}`,
+        `- **OS / Build:** ${r.deviceSub}`,
+        `- **Archive Type:** ${r.archiveType}`,
+        `- **Files Audited:** ${r.totalFiles} (${r.totalLines.toLocaleString()} lines)`,
+        ``,
+        `## Battery Telemetry`,
+        `- **Health:** ${r.battery.healthPct !== null ? r.battery.healthPct + '%' : 'N/A'} (${r.battery.sourceField})`,
+        `- **Cycles:** ${r.battery.cyclesDisplay}`,
+        `- **Capacity:** ${r.battery.capDisplay}`,
+        ``,
+        `## Findings`,
+        ...r.findings.map(f => `### [${f.severity.toUpperCase()}] ${f.title}\n- **Category:** ${f.category}\n- **Details:** ${f.detail.replace(/\n/g, ' | ')}\n- **Advice:** ${f.advice}\n`)
+      ].join('\n');
+
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `forensic-report-${Date.now()}.md`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast('Markdown report downloaded.', 'success');
+    }
+
+    // Event Wiring
+    const dropzone = $('dropzone');
+    const fileInput = $('file-input');
+
+    $('btn-processing-mode').addEventListener('click', () => {
+      processingMode = processingMode === 'auto' ? 'local' : 'auto';
+      const button = $('btn-processing-mode');
+      button.textContent = processingMode === 'auto' ? 'Auto' : 'Local';
+      button.setAttribute('aria-pressed', String(processingMode === 'local'));
+      button.title = processingMode === 'auto'
+        ? 'Processing Mode: Auto (same-origin Node.js API for files up to 4 MiB; local browser engine for larger files)'
+        : 'Processing Mode: Local (all selected diagnostic files are processed in this browser)';
+    });
+
+    $('btn-browse').addEventListener('click', (e) => { e.stopPropagation(); fileInput.click(); });
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files.length) startScan(e.target.files);
+      fileInput.value = '';
+    });
+
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dropzone-active'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dropzone-active'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dropzone-active');
+      if (e.dataTransfer.files.length) startScan(e.dataTransfer.files);
+    });
+
+    $('btn-new-scan').addEventListener('click', () => {
+      $('report-section').classList.add('hidden');
+      $('progress-section').classList.add('hidden');
+      $('upload-section').classList.remove('hidden');
+      $('btn-new-scan').classList.add('hidden');
+      $('btn-export-md').classList.add('hidden');
+      $('btn-print').classList.add('hidden');
+      $('nav-audit-badge').classList.add('hidden');
+    });
+
+    $('btn-export-md').addEventListener('click', exportMarkdown);
+    $('btn-print').addEventListener('click', () => window.print());
+
+    $('audit-search').addEventListener('input', (e) => {
+      if (!currentReport) return;
+      const q = e.target.value.trim().toLowerCase();
+      const filtered = q
+        ? currentReport.ledger.filter(x => x.path.toLowerCase().includes(q) || x.status.toLowerCase().includes(q) || x.parser.toLowerCase().includes(q))
+        : currentReport.ledger;
+      renderAuditTable(filtered);
+    });
+
+    $('raw-partition-select').addEventListener('change', renderRawLog);
+    $('raw-search').addEventListener('input', renderRawLog);
+
+    $('tab-btn-audit').addEventListener('click', () => {
+      $('tab-panel-audit').classList.remove('hidden');
+      $('tab-panel-raw').classList.add('hidden');
+      $('tab-btn-audit').className = 'px-4 py-2 text-xs font-bold rounded-t-lg bg-slate-800 text-sky-300 border-t border-x border-slate-700';
+      $('tab-btn-raw').className = 'px-4 py-2 text-xs font-bold rounded-t-lg text-slate-400 hover:text-slate-200 transition';
+    });
+
+    $('tab-btn-raw').addEventListener('click', () => {
+      $('tab-panel-raw').classList.remove('hidden');
+      $('tab-panel-audit').classList.add('hidden');
+      $('tab-btn-raw').className = 'px-4 py-2 text-xs font-bold rounded-t-lg bg-slate-800 text-sky-300 border-t border-x border-slate-700';
+      $('tab-btn-audit').className = 'px-4 py-2 text-xs font-bold rounded-t-lg text-slate-400 hover:text-slate-200 transition';
+    });
+  </script>
+</body>
+</html>
