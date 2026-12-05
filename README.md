@@ -1,3 +1,27 @@
+<p align="center">
+  <img src="./assets/banner.svg" alt="BugReport Decoder Animated Banner" width="100%" />
+</p>
+
+<p align="center">
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=18&duration=2600&pause=900&color=38BDF8&center=true&vCenter=true&width=720&lines=Decode+Android+%26+iOS+Bug+Reports+Locally+in+Seconds;Web+Worker+Streaming+%2B+In-Browser+SQLite+(WASM);Battery+Health+%E2%80%A2+Kernel+Panics+%E2%80%A2+Thermal+%26+UFS+Wear;Zero+Data+Leaves+Your+Device" alt="Typing Animation" />
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Next.js-16-black?style=for-the-badge&logo=next.js" alt="Next.js 16" />
+  <img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react" alt="React 19" />
+  <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=for-the-badge&logo=typescript" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Tailwind%20CSS-v4-06B6D4?style=for-the-badge&logo=tailwindcss" alt="Tailwind CSS" />
+</p>
+
+---
+
+## 🚀 Quick Start
+
+```bash
+git clone [https://github.com/AbhishekA70/-bugreport-decoder.git](https://github.com/AbhishekA70/-bugreport-decoder.git)
+cd ./-bugreport-decoder
+pnpm install
+pnpm dev
 # 📱 BugReport Decoder — Mobile Forensic Diagnostic Suite
 
 > A privacy-first, local-first forensic analysis tool for iOS and Android diagnostic files.  
