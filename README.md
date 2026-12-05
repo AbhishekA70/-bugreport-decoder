@@ -16,7 +16,7 @@
       --accent-3: #34d399;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       min-height: 100vh;
@@ -196,7 +196,7 @@
       </p>
     </section>
 
-    <div class="grid">
+  <div class="grid">
       <article class="card">
         <h3>Off-Thread Web Worker</h3>
         <p>Streams and parses large archives without locking the browser UI while keeping sensitive logs local.</p>
